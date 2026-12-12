@@ -16,6 +16,7 @@
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | 🟡 Open | `2026-12-02 19:27` | 🐛 Audio / Playback | 🟠 `Medium` | `Windows` | bohat bakchodi hai boss | `—` | `/home` | Headphones (Audio hs 2.0 headset) (31b2:1132) |
 | 2 | 🟡 Open | `2026-12-02 19:53` | 🐛 Bug Report • Audio / Playback | 🟠 `Medium` | `Windows` | demo 2 | `83c5eacf-1eea-4310-b1e0-9ce5f57df5d2` | `/home` | Headphones (Audio hs 2.0 headset) (31b2:1132) |
+| 3 | 🟡 Open | `2026-12-12 15:34` | 💡 Feature Request • Suggestion / Feature | 🟠 `Medium` | `Windows` | last.fm integration | `8b152c08-8f13-46ac-bcf6-b61d1fa8ef37` | `/` | System Default |
 
 ---
 
@@ -137,6 +138,39 @@
   "recentLogs": [
     "[info] InnerTube ready in 115ms (WEB 2.20260623.01.00, player skipped)"
   ]
+}
+```
+
+</details>
+
+---
+
+### - [ ] `2026-12-12 15:34 UTC` • 💡 **Feature Request • Suggestion / Feature** — last.fm integration
+
+- **Status:** 🟡 `Open`
+- **Priority & OS:** 🟠 `Medium` • `Windows`
+- **Selected Tags:** —
+- **Device ID:** `8b152c08-8f13-46ac-bcf6-b61d1fa8ef37`
+- **Description:**
+  - pls bring last.fm feature
+
+| Field | Value |
+| :--- | :--- |
+| **Timestamp** | `2026-12-12T15:34:04.606Z` |
+| **Route & Viewport** | `/` (`unknown`) |
+| **UI & Effects** | `default` • Visualizer: `bars` • Lyrics FX: `none` |
+| **Audio Device** | System Default (`sinkId: default`, `DAC Direct: OFF`, `Unity Lock: OFF`) |
+| **Playback** | idle |
+
+<details>
+<summary>🔍 Raw Diagnostics &amp; Logs</summary>
+
+```json
+{
+  "deviceId": "8b152c08-8f13-46ac-bcf6-b61d1fa8ef37",
+  "reportType": "Feature Request",
+  "priority": "Medium",
+  "platform": "Windows"
 }
 ```
 
