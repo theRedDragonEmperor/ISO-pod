@@ -1,9 +1,9 @@
 /**
- * BitChord iOS Safari / PWA Proxy Worker (Cloudflare Workers)
+ * ISO pod Mobile / PWA Proxy Worker (Cloudflare Workers)
  *
- * iOS Safari and Home Screen Web Apps cannot run the desktop Chrome/Firefox
- * extension (declarativeNetRequest). Deploy this single-file worker to your
- * own Cloudflare account so iPhone and iPad can browse & stream YouTube Music,
+ * iOS Safari, Android browsers without extensions, and Home Screen Web Apps cannot
+ * run desktop Chromium/Firefox extensions (declarativeNetRequest). Deploy this
+ * single-file worker to your own Cloudflare account to browse & stream YouTube Music,
  * Apple Music artwork, and lyric providers directly over CORS.
  */
 
@@ -57,7 +57,7 @@ function corsHeaders(request) {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
     'Access-Control-Allow-Headers': '*',
-    'Access-Control-Expose-Headers': '*',
+    'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, Content-Type, *',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -75,15 +75,27 @@ function json(data, status, request) {
 
 function applyUpstreamHeaders(target, incoming) {
   const headers = new Headers();
-  for (const name of ['accept', 'accept-language', 'content-type', 'range', 'if-range', 'x-goog-api-key']) {
+  for (const name of [
+    'accept',
+    'accept-language',
+    'content-type',
+    'range',
+    'if-range',
+    'x-goog-api-key',
+    'x-goog-visitor-id',
+    'x-youtube-client-name',
+    'x-youtube-client-version',
+  ]) {
     const value = incoming.get(name);
     if (value) headers.set(name, value);
   }
   const rawUa = incoming.get('x-user-agent');
-  if (rawUa) {
-    const sanitizedUa = rawUa.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
-    if (sanitizedUa) headers.set('x-user-agent', sanitizedUa);
-  }
+  const sanitizedUa = rawUa ? rawUa.replace(/[\r\n]+/g, ' ').trim().slice(0, 300) : '';
+  headers.set(
+    'User-Agent',
+    sanitizedUa ||
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  );
 
   const host = target.hostname.toLowerCase();
   if (host === 'music.youtube.com') {
@@ -161,7 +173,10 @@ export default {
     }
 
     if (env.PROXY_SECRET) {
-      const provided = request.headers.get('X-BitChord-Proxy-Key') || reqUrl.searchParams.get('key');
+      const provided =
+        request.headers.get('X-IsoPod-Proxy-Key') ||
+        request.headers.get('X-BitChord-Proxy-Key') ||
+        reqUrl.searchParams.get('key');
       if (provided !== env.PROXY_SECRET) {
         return json({ error: 'Unauthorized proxy request' }, 401, request);
       }

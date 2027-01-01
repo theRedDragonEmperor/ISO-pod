@@ -1,10 +1,11 @@
 import {
-  Maximize2,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  PictureInPicture2,
   X,
-  PictureInPicture,
-  Minimize2,
 } from 'lucide-react';
-import { useState, useRef, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackwardIcon,
   ForwardIcon,
@@ -12,16 +13,29 @@ import {
   PlayIcon,
 } from '@/components/icons/Transport';
 import { AudioVisualizer } from '@/components/music/AudioVisualizer';
+import { LogoMark } from '@/components/icons/LogoMark';
 import { sizedArtwork } from '@/lib/artwork';
+import { triggerTactileFeedback } from '@/lib/haptics';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { useScrubber } from './useScrubber';
+
+function clampPosition(x: number, y: number, cardW: number, cardH: number) {
+  const maxX = Math.max(12, window.innerWidth - Math.min(cardW, window.innerWidth - 24) - 12);
+  const maxY = Math.max(12, window.innerHeight - Math.min(cardH, window.innerHeight - 24) - 12);
+  return {
+    x: Math.max(12, Math.min(maxX, x)),
+    y: Math.max(12, Math.min(maxY, y)),
+  };
+}
 
 export function MiniPlayer() {
   const miniPlayerOpen = useUi((s) => s.miniPlayerOpen);
   const setMiniPlayerOpen = useUi((s) => s.setMiniPlayerOpen);
   const setFullScreen = useUi((s) => s.setFullScreen);
-  const playerStyle = useUi((s) => s.playerStyle);
+  const uiMode = useUi((s) => s.uiMode);
+  const visualizerMode = useUi((s) => s.visualizerMode);
+  const isRetro = uiMode === 'retro';
 
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
@@ -29,17 +43,33 @@ export function MiniPlayer() {
   const { togglePlay, next, previous } = usePlayer.getState();
 
   const [expanded, setExpanded] = useState(false);
-  const [pos, setPos] = useState({ x: 24, y: 84 }); // Offset from bottom-right
+  const [pos, setPos] = useState({ x: 20, y: 92 });
   const isDragging = useRef(false);
   const dragStart = useRef({ mouseX: 0, mouseY: 0, startX: 0, startY: 0 });
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const { bar, elapsed, remaining, handlers } = useScrubber();
 
-  // Dragging logic
+  const reclamp = useCallback(() => {
+    const el = cardRef.current;
+    const width = el?.offsetWidth ?? 340;
+    const height = el?.offsetHeight ?? (expanded ? 420 : 184);
+    setPos((prev) => clampPosition(prev.x, prev.y, width, height));
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!miniPlayerOpen) return;
+    reclamp();
+    window.addEventListener('resize', reclamp);
+    window.addEventListener('orientationchange', reclamp);
+    return () => {
+      window.removeEventListener('resize', reclamp);
+      window.removeEventListener('orientationchange', reclamp);
+    };
+  }, [miniPlayerOpen, expanded, reclamp]);
+
   const handlePointerDown = (e: React.PointerEvent) => {
-    // Only drag from header or non-interactive parts
-    if ((e.target as HTMLElement).closest('button, input, a, [role="slider"]')) return;
+    if ((e.target as HTMLElement).closest('button, input, a, [role="slider"], [data-scrubber]')) return;
     isDragging.current = true;
     dragStart.current = {
       mouseX: e.clientX,
@@ -54,17 +84,16 @@ export function MiniPlayer() {
     if (!isDragging.current) return;
     const dx = dragStart.current.mouseX - e.clientX;
     const dy = dragStart.current.mouseY - e.clientY;
-
-    const newX = Math.max(12, Math.min(window.innerWidth - 320, dragStart.current.startX + dx));
-    const newY = Math.max(12, Math.min(window.innerHeight - 140, dragStart.current.startY + dy));
-    setPos({ x: newX, y: newY });
+    const el = cardRef.current;
+    const width = el?.offsetWidth ?? 340;
+    const height = el?.offsetHeight ?? 200;
+    setPos(clampPosition(dragStart.current.startX + dx, dragStart.current.startY + dy, width, height));
   };
 
   const handlePointerUp = () => {
     isDragging.current = false;
   };
 
-  // Browser Native Picture-in-Picture
   const toggleNativePip = async () => {
     try {
       const activeVideo = document.querySelector('video') as HTMLVideoElement | null;
@@ -73,7 +102,6 @@ export function MiniPlayer() {
       } else if (activeVideo) {
         await activeVideo.requestPictureInPicture();
       } else {
-        // Audio only: Canvas capture stream fallback for PiP
         const canvas = document.createElement('canvas');
         canvas.width = 400;
         canvas.height = 400;
@@ -100,159 +128,255 @@ export function MiniPlayer() {
 
   if (!miniPlayerOpen || !hasTrack) return null;
 
+  const headerBtn = isRetro
+    ? 'grid size-6 cursor-pointer place-items-center rounded-[5px] text-white/90 transition-colors hover:bg-white/22 hover:text-white active:scale-92'
+    : 'grid size-6 cursor-pointer place-items-center rounded-full text-white/70 transition-colors hover:bg-white/14 hover:text-white active:scale-92';
+
   return (
     <div
       ref={cardRef}
       data-mini-player=""
-      data-player-style={playerStyle}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       style={{
         right: `${pos.x}px`,
         bottom: `${pos.y}px`,
       }}
-      className="fixed z-(--z-modal) select-none cursor-grab active:cursor-grabbing animate-zoom rounded-[22px] border border-key/25 bg-thick-material shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_26px_-6px_color-mix(in_srgb,var(--keyColor)_35%,transparent),0_0_0_0.5px_var(--vibrantDivider)] [backdrop-filter:saturate(2.2)_blur(36px)] overflow-hidden w-[340px] text-primary"
+      className={`fixed z-(--z-modal) w-[min(340px,calc(100vw-24px))] animate-zoom cursor-grab overflow-hidden text-primary select-none active:cursor-grabbing ${
+        isRetro
+          ? 'rounded-[14px] border-[1.5px] border-(--retro-bevel)'
+          : 'rounded-[22px] border border-white/16 bg-[linear-gradient(155deg,rgba(24,26,32,0.82),rgba(12,13,18,0.88))] [backdrop-filter:saturate(2.1)_blur(34px)]'
+      }`}
       role="region"
       aria-label="Floating Mini Player"
     >
-      {/* Top Bar with actions */}
-      <div className="flex items-center justify-between px-3.5 pt-2.5 pb-1">
-        <div className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-key animate-pulse" />
-          <span className="type-caption-2 uppercase tracking-wider font-semibold text-secondary">
-            Mini Player
+      {/* Top chrome bar */}
+      <div
+        className={`flex items-center justify-between px-3.5 py-2 ${
+          isRetro
+            ? 'border-b border-[#0c4fb8] bg-gradient-to-b from-[#5bb0ff] via-[#146ef5] to-[#0c4fb8] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]'
+            : 'border-b border-white/[0.08] bg-white/[0.03]'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className={`size-2 rounded-full ${
+              isRetro
+                ? playing
+                  ? 'bg-white animate-pulse'
+                  : 'bg-white/60'
+                : playing
+                  ? 'bg-key animate-pulse shadow-[0_0_8px_var(--keyColor)]'
+                  : 'bg-white/40'
+            }`}
+            aria-hidden="true"
+          />
+          <span
+            className={`text-[10px] font-bold tracking-[0.14em] uppercase ${
+              isRetro ? 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.3)]' : 'text-white/75'
+            }`}
+          >
+            {isRetro ? 'iPod Mini Deck' : 'Mini Player'}
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
-            onClick={toggleNativePip}
-            className="grid size-6 place-items-center rounded-full text-secondary hover:text-primary hover:bg-white/10 transition-colors"
+            type="button"
+            onClick={() => void toggleNativePip()}
+            className={headerBtn}
             title="Picture in Picture"
             aria-label="Picture in Picture"
           >
-            <PictureInPicture size={13} />
+            <PictureInPicture2 size={13} />
           </button>
           <button
-            onClick={() => setExpanded(!expanded)}
-            className="grid size-6 place-items-center rounded-full text-secondary hover:text-primary hover:bg-white/10 transition-colors"
-            title={expanded ? 'Compact mode' : 'Expand artwork'}
-            aria-label="Toggle size"
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className={headerBtn}
+            title={expanded ? 'Compact view' : 'Expand artwork'}
+            aria-label={expanded ? 'Compact view' : 'Expand artwork'}
           >
-            {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            {expanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
           </button>
           <button
+            type="button"
             onClick={() => {
               setMiniPlayerOpen(false);
               setFullScreen(true);
             }}
-            className="grid size-6 place-items-center rounded-full text-secondary hover:text-primary hover:bg-white/10 transition-colors"
-            title="Full Screen Player"
-            aria-label="Full Screen Player"
+            className={headerBtn}
+            title="Open Full Screen Player"
+            aria-label="Open Full Screen Player"
           >
-            <Maximize2 size={14} className="rotate-45" />
+            <ArrowUpRight size={14} />
           </button>
           <button
+            type="button"
             onClick={() => setMiniPlayerOpen(false)}
-            className="grid size-6 place-items-center rounded-full text-secondary hover:text-primary hover:bg-white/10 transition-colors"
-            title="Close"
-            aria-label="Close"
+            className={headerBtn}
+            title="Close Mini Player"
+            aria-label="Close Mini Player"
           >
             <X size={14} />
           </button>
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="px-3.5 pb-3">
+      {/* Main interior deck */}
+      <div className={isRetro ? 'm-2.5 retro-lcd-well p-2.5' : 'p-3.5'}>
         {expanded && (
-          <div className="relative mb-3 aspect-square w-full rounded-[12px] overflow-hidden shadow-lg mt-1">
-            {nowPlaying.artworkUrl && (
+          <div
+            className={`relative mb-3 aspect-square w-full overflow-hidden ${
+              isRetro
+                ? 'rounded-[8px] border border-(--retro-bevel) shadow-sm'
+                : 'rounded-[14px] border border-white/12 shadow-[0_12px_30px_rgba(0,0,0,0.45)]'
+            }`}
+          >
+            {nowPlaying.artworkUrl ? (
               <img
                 src={sizedArtwork(nowPlaying.artworkUrl, 400)}
                 alt=""
+                referrerPolicy="no-referrer"
                 className="size-full object-cover"
                 decoding="async"
               />
+            ) : (
+              <div className="grid size-full place-items-center bg-joe text-tertiary">
+                <LogoMark size={38} />
+              </div>
             )}
-            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2.5">
-              <AudioVisualizer mode="wave" className="w-full h-8" />
-            </div>
+            {visualizerMode !== 'off' && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end bg-gradient-to-t from-black/75 via-black/25 to-transparent p-2.5">
+                <AudioVisualizer mode={visualizerMode} barCount={20} className="h-7 w-full" />
+              </div>
+            )}
           </div>
         )}
 
         <div className="flex items-center gap-3">
           {!expanded && (
-            <div className="relative size-12 shrink-0 rounded-[8px] overflow-hidden shadow-md">
-              {nowPlaying.artworkUrl && (
+            <button
+              type="button"
+              onClick={() => setFullScreen(true)}
+              aria-label="Open full screen player"
+              className={`relative size-12 shrink-0 cursor-pointer overflow-hidden bg-joe transition-transform active:scale-95 ${
+                isRetro
+                  ? 'rounded-[6px] border border-(--retro-bevel) shadow-xs'
+                  : 'rounded-[10px] border border-white/14 shadow-md'
+              }`}
+            >
+              {nowPlaying.artworkUrl ? (
                 <img
-                  src={sizedArtwork(nowPlaying.artworkUrl, 100)}
+                  src={sizedArtwork(nowPlaying.artworkUrl, 96)}
                   alt=""
+                  referrerPolicy="no-referrer"
                   className="size-full object-cover"
                   decoding="async"
                 />
+              ) : (
+                <span className="grid size-full place-items-center text-tertiary">
+                  <LogoMark size={20} />
+                </span>
               )}
-            </div>
+            </button>
           )}
 
-          <div className="flex min-w-0 flex-1 flex-col justify-center">
-            <span className="truncate type-body-emphasized text-primary">
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+            <span className={`truncate type-body-emphasized ${isRetro ? 'text-primary' : 'text-white'}`}>
               {nowPlaying.title}
             </span>
-            <span className="truncate type-caption-2 text-secondary">
+            <span className={`truncate type-caption-2 ${isRetro ? 'text-secondary' : 'text-white/65'}`}>
               {nowPlaying.artist}
             </span>
           </div>
 
-          {/* Transport Controls */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex shrink-0 items-center gap-1">
             <button
-              onClick={previous}
+              type="button"
+              onClick={() => {
+                triggerTactileFeedback('tap');
+                previous();
+              }}
               disabled={!hasTrack}
-              className="grid size-7 place-items-center rounded-full text-secondary hover:text-primary hover:bg-primary/10 active:scale-92 transition-all disabled:opacity-40"
+              className={`grid size-7 cursor-pointer place-items-center rounded-full transition-all active:scale-90 disabled:opacity-35 ${
+                isRetro
+                  ? 'retro-hw-btn'
+                  : 'text-white/75 hover:bg-white/12 hover:text-white'
+              }`}
               aria-label="Previous"
             >
-              <BackwardIcon size={20} />
+              <BackwardIcon size={18} />
             </button>
             <button
-              onClick={togglePlay}
+              type="button"
+              onClick={() => {
+                triggerTactileFeedback('tap');
+                togglePlay();
+              }}
               disabled={!hasTrack}
-              className="grid size-8 place-items-center rounded-full bg-key text-white shadow-sm hover:opacity-90 active:scale-92 transition-all disabled:opacity-40"
+              className={`grid size-8.5 cursor-pointer place-items-center rounded-full text-white transition-all hover:brightness-108 active:scale-92 disabled:opacity-35 ${
+                isRetro
+                  ? 'border border-[#0c4fb8] bg-gradient-to-b from-[#5bb0ff] via-[#146ef5] to-[#0c4fb8] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_2px_6px_rgba(0,0,0,0.28)]'
+                  : 'bg-key shadow-[0_4px_14px_color-mix(in_srgb,var(--keyColor)_45%,transparent)]'
+              }`}
               aria-label={playing ? 'Pause' : 'Play'}
             >
               {playing ? <PauseIcon size={20} /> : <PlayIcon size={20} />}
             </button>
             <button
-              onClick={next}
+              type="button"
+              onClick={() => {
+                triggerTactileFeedback('tap');
+                next();
+              }}
               disabled={!hasTrack}
-              className="grid size-7 place-items-center rounded-full text-secondary hover:text-primary hover:bg-primary/10 active:scale-92 transition-all disabled:opacity-40"
+              className={`grid size-7 cursor-pointer place-items-center rounded-full transition-all active:scale-90 disabled:opacity-35 ${
+                isRetro
+                  ? 'retro-hw-btn'
+                  : 'text-white/75 hover:bg-white/12 hover:text-white'
+              }`}
               aria-label="Next"
             >
-              <ForwardIcon size={20} />
+              <ForwardIcon size={18} />
             </button>
           </div>
         </div>
 
         {/* Scrubber */}
         <div className="mt-2.5">
-          <div className="group/hit flex h-3.5 cursor-pointer touch-none items-center" {...handlers}>
-            <div className="relative h-1 group-hover/hit:h-1.5 transition-[height] duration-150 w-full overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+          <div className="group/hit flex h-3.5 cursor-pointer touch-none items-center" data-scrubber {...handlers}>
+            <div
+              className={`relative h-1 w-full overflow-hidden rounded-full transition-[height] duration-150 group-hover/hit:h-1.5 ${
+                isRetro ? 'bg-black/15 shadow-inner' : 'bg-white/15'
+              }`}
+              aria-hidden="true"
+            >
               <div
                 ref={bar}
-                className="relative size-full origin-left scale-x-(--progress) bg-key [--progress:0]"
+                className={`relative size-full origin-left scale-x-(--progress) [--progress:0] ${
+                  isRetro
+                    ? 'bg-gradient-to-b from-[#5bb0ff] to-[#146ef5]'
+                    : 'bg-key shadow-[0_0_8px_color-mix(in_srgb,var(--keyColor)_65%,transparent)]'
+                }`}
               />
             </div>
           </div>
-          <div className="flex justify-between type-[500_10px/12px] tabular-nums text-tertiary mt-0.5">
+          <div
+            className={`mt-0.5 flex justify-between text-[10px] leading-[12px] font-medium tabular-nums ${
+              isRetro ? 'text-secondary' : 'text-white/50'
+            }`}
+          >
             <span ref={elapsed}>0:00</span>
             <span ref={remaining}>0:00</span>
           </div>
         </div>
 
-        {!expanded && (
-          <div className="mt-1 h-3 overflow-hidden rounded-full opacity-60">
-            <AudioVisualizer mode="bars" barCount={24} className="w-full h-3" />
+        {!expanded && visualizerMode !== 'off' && (
+          <div className="mt-1.5 h-3.5 overflow-hidden rounded-full opacity-80">
+            <AudioVisualizer mode={visualizerMode} barCount={22} className="h-full w-full" />
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { Outlet } from 'react-router';
-import { DacDetectedToast } from '@/components/DacDetectedToast';
+import { lazy, Suspense, useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { SlowNetworkToast } from '@/components/SlowNetworkToast';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { StartupScreen } from '@/components/StartupScreen';
@@ -13,10 +13,8 @@ import { sizedArtwork } from '@/lib/artwork';
 import { extractVibrantAccent } from '@/lib/artworkColor';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
-import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
-import { initDacAutoDetection } from '@/state/dacAudio';
 import { initSlowNetworkMonitor } from '@/state/slowNetwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
@@ -28,6 +26,7 @@ import { MobileTopBar } from './MobileTopBar';
 import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
+import { useOnlineStatus } from './useDeviceStatus';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 const ios = isIosDevice();
@@ -40,9 +39,11 @@ const EqualizerModal = lazy(() => import('@/components/EqualizerModal').then((m)
 const SleepTimerModal = lazy(() => import('@/components/SleepTimerModal').then((m) => ({ default: m.SleepTimerModal })));
 const ThemeModal = lazy(() => import('@/components/ThemeModal').then((m) => ({ default: m.ThemeModal })));
 const UiRestartDialog = lazy(() => import('@/components/UiRestartDialog').then((m) => ({ default: m.UiRestartDialog })));
-const BugReportModal = lazy(() => import('@/components/BugReportModal').then((m) => ({ default: m.BugReportModal })));
 const KeyboardShortcutsModal = lazy(() =>
   import('@/components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })),
+);
+const CommandPalette = lazy(() =>
+  import('@/components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
 const ShareSongModal = lazy(() => import('@/components/ShareSongModal').then((m) => ({ default: m.ShareSongModal })));
 
@@ -85,28 +86,30 @@ function AutoAccentSync() {
 }
 
 function AmbientGlowLayer() {
+  const uiMode = useUi((s) => s.uiMode);
   const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
   const intensity = useUi((s) => s.ambientGlowIntensity);
   const blur = useUi((s) => s.ambientGlowBlur);
-  if (!artworkUrl || intensity <= 0) return null;
+  // Retro iPod uses an opaque brushed-metal backdrop; skip the glow layer completely to save GPU & decode work.
+  if (uiMode === 'retro' || !artworkUrl || intensity <= 0) return null;
 
-  // Render at 1/4 viewport dimensions and GPU-scale up to cut blur fill-rate by ~16x on mobile/low-end GPUs.
-  const scaledBlur = Math.max(6, Math.round(blur / 4));
+  // Render at 1/8 viewport dimensions and GPU-scale up (64x fewer blur pixels than full viewport).
+  const scaledBlur = Math.max(4, Math.round(blur / 8));
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden contain-strict transition-opacity duration-500 will-change-[opacity]"
+      className="pointer-events-none absolute inset-0 overflow-hidden contain-strict transition-opacity duration-500"
       style={{ opacity: intensity / 100 }}
     >
       <img
         src={sizedArtwork(artworkUrl, 60)}
         alt=""
         decoding="async"
-        className="h-1/4 w-1/4 origin-top-left object-cover"
+        className="h-[12.5%] w-[12.5%] origin-top-left object-cover"
         style={{
-          transform: 'translate3d(0, 0, 0) scale(4.6)',
-          filter: `blur(${scaledBlur}px) saturate(1.35)`,
+          transform: 'translate3d(0, 0, 0) scale(8.8)',
+          filter: `blur(${scaledBlur}px) saturate(1.32)`,
         }}
       />
     </div>
@@ -119,7 +122,6 @@ function AmbientGlowLayer() {
  */
 export function AppShell() {
   useKeyboardShortcuts();
-  useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.
   useEffect(() => {
     resumeSession();
@@ -129,10 +131,9 @@ export function AppShell() {
   useEffect(() => startHistoryReporting(), []);
   // Counts this tab in the "listening now" figure beside the phone and PC apps.
   useEffect(() => startLivePresence(), []);
-  // Auto-detects USB DACs across phones, tablets, and computers as soon as connected.
-  useEffect(() => initDacAutoDetection(), []);
   // Shows a random network-joke popup when connection is slow or buffering stalls.
   useEffect(() => initSlowNetworkMonitor(), []);
+  const online = useOnlineStatus();
   const extension = useExtension();
   const proxyUrl = useProxyUrl();
   const proxyChecking = useProxyChecking();
@@ -146,16 +147,28 @@ export function AppShell() {
   const setEqualizerOpen = useUi((s) => s.setEqualizerOpen);
   const themeModalOpen = useUi((s) => s.themeModalOpen);
   const setThemeModalOpen = useUi((s) => s.setThemeModalOpen);
-  const bugReportOpen = useUi((s) => s.bugReportOpen);
-  const setBugReportOpen = useUi((s) => s.setBugReportOpen);
   const shortcutsOpen = useUi((s) => s.shortcutsOpen);
   const setShortcutsOpen = useUi((s) => s.setShortcutsOpen);
+  const commandPaletteOpen = useUi((s) => s.commandPaletteOpen);
+  const setCommandPaletteOpen = useUi((s) => s.setCommandPaletteOpen);
   const shareTrack = useUi((s) => s.shareTrack);
   const setShareTrack = useUi((s) => s.setShareTrack);
   const pendingUiMode = useUi((s) => s.pendingUiMode);
 
   let banner = null;
-  if (ios || phone) {
+  if (!online) {
+    banner = (
+      <Banner
+        title="You’re offline."
+        detail="Cached songs in Settings › Offline Cache Manager still play locally while your connection is away."
+        action={
+          <PrefetchLink className={bannerButtonClass} to="/settings">
+            Offline Cache
+          </PrefetchLink>
+        }
+      />
+    );
+  } else if (ios || phone) {
     if (!proxyUrl && !proxyChecking && !bannerDismissed) {
       banner = (
         <Banner
@@ -174,7 +187,7 @@ export function AppShell() {
     banner = (
       <Banner
         title="Play YouTube Music with the ISO pod extension."
-        detail="Playback, YouTube Music sign-in, Spotify and Discord need the extension. Addons and lyrics work without it."
+        detail="Playback and YouTube Music sign-in use the desktop extension. Addons and lyrics work without it."
         action={
           <PrefetchLink className={bannerButtonClass} to="/extension">
             Get the Extension
@@ -201,7 +214,9 @@ export function AppShell() {
         >
           {/* Clears the floating pill / mobile mini-player + bottom tab bar and iOS home indicator. */}
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+var(--safe-bottom)+40px)] max-md:pb-[calc(var(--mobile-tab-bar-height)+var(--mini-player-height)+var(--safe-bottom)+32px)]">
-            <Outlet />
+            <ErrorBoundary scope="route">
+              <Outlet />
+            </ErrorBoundary>
           </div>
         </main>
         <PlayerBar />
@@ -209,7 +224,6 @@ export function AppShell() {
         <MobileTabBar />
         <SidePanel />
         <MiniPlayer />
-        <DacDetectedToast />
         <SlowNetworkToast />
       </div>
       {banner && <div className="flex flex-col">{banner}</div>}
@@ -228,14 +242,14 @@ export function AppShell() {
           <ThemeModal open={themeModalOpen} onClose={() => setThemeModalOpen(false)} />
         </Suspense>
       )}
-      {bugReportOpen && (
-        <Suspense fallback={null}>
-          <BugReportModal open={bugReportOpen} onClose={() => setBugReportOpen(false)} />
-        </Suspense>
-      )}
       {shortcutsOpen && (
         <Suspense fallback={null}>
           <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        </Suspense>
+      )}
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
         </Suspense>
       )}
       {shareTrack && (

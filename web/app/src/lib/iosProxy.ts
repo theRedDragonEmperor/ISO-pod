@@ -27,10 +27,19 @@ function readStoredProxy(): string | null {
 }
 
 let customProxy: string | null = readStoredProxy() ?? normalizeProxyBase(config.ytProxyUrl);
-let builtinAvailable: boolean = true;
+let builtinAvailable: boolean | null = null;
 
-function activeProxy(): string {
-  return customProxy || BUILTIN_PROXY_PATH;
+function isTestRuntime(): boolean {
+  try {
+    return typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test';
+  } catch {
+    return false;
+  }
+}
+
+function activeProxy(): string | null {
+  if (customProxy) return customProxy;
+  return builtinAvailable === false ? null : BUILTIN_PROXY_PATH;
 }
 
 function notify() {
@@ -39,18 +48,30 @@ function notify() {
 
 /** Probes same-origin `/api/proxy?health=1` (Vercel Edge / local Vite) once when no custom proxy is saved. */
 function probeBuiltInProxy(): void {
-  if (customProxy || typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  if (customProxy || isTestRuntime() || typeof window === 'undefined' || typeof fetch === 'undefined') return;
   void fetch(`${BUILTIN_PROXY_PATH}?health=1`, { signal: AbortSignal.timeout(5000) })
     .then(async (res) => {
+      if (res.status === 404 || res.status === 405) {
+        if (builtinAvailable !== false) {
+          builtinAvailable = false;
+          notify();
+        }
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
-      if (data?.ok && !builtinAvailable) {
-        builtinAvailable = true;
+      const nextAvailable = Boolean(data?.ok);
+      if (builtinAvailable !== nextAvailable) {
+        builtinAvailable = nextAvailable;
         notify();
       }
     })
     .catch(() => {
-      // Keep builtin proxy active; never block the standalone web app
+      // Keep builtin proxy optimistic on transient network errors; never block offline boot.
+      if (builtinAvailable === null) {
+        builtinAvailable = true;
+        notify();
+      }
     });
 }
 

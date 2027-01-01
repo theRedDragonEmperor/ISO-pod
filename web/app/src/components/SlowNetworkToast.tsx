@@ -7,50 +7,20 @@ function slowToastTheme(uiMode: AppUiMode): {
   badge: string;
   bar: string;
 } {
-  switch (uiMode) {
-    case 'secondary':
-      return {
-        shell:
-          'rounded-[10px] border-2 border-primary bg-elevated shadow-[4px_4px_0_rgb(var(--label-primary-rgb))]',
-        badge: 'rounded-[6px] bg-[#FFE600] text-black border border-black/30',
-        bar: 'bg-[#2563EB]',
-      };
-    case 'editorial':
-      return {
-        shell:
-          'rounded-[4px] border border-divider border-l-4 border-l-[#DC2626] bg-elevated shadow-lg',
-        badge: 'rounded-[2px] bg-[#DC2626] text-white',
-        bar: 'bg-[#DC2626]',
-      };
-    case 'bento':
-      return {
-        shell:
-          'rounded-[20px] border border-divider bg-elevated/95 shadow-[0_12px_32px_rgba(0,0,0,0.16)] backdrop-blur-xl',
-        badge: 'rounded-[10px] bg-[#FF9500] text-white',
-        bar: 'bg-[#FF9500]',
-      };
-    case 'retro':
-      return {
-        shell:
-          'rounded-[10px] border border-white/25 bg-elevated/95 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md',
-        badge: 'rounded-[6px] bg-gradient-to-b from-[#ff9f0a] to-[#e07b00] text-white',
-        bar: 'bg-[#146EF5]',
-      };
-    case 'anime':
-      return {
-        shell:
-          'rounded-[16px] border-2 border-[#00D2FF]/70 bg-elevated/95 shadow-[0_10px_30px_rgba(0,210,255,0.2)] backdrop-blur-xl',
-        badge: 'rounded-[10px] bg-gradient-to-br from-[#FF3E8A] to-[#00D2FF] text-white',
-        bar: 'bg-gradient-to-r from-[#FF3E8A] to-[#00D2FF]',
-      };
-    default:
-      return {
-        shell:
-          'rounded-[18px] border border-white/20 bg-elevated/86 shadow-[0_16px_40px_rgba(0,0,0,0.35)] backdrop-blur-2xl',
-        badge: 'rounded-full bg-[#ff9f0a] text-white shadow-[0_0_12px_rgba(255,159,10,0.4)]',
-        bar: 'bg-[#ff9f0a]',
-      };
+  if (uiMode === 'retro') {
+    return {
+      shell:
+        'rounded-control border-[1.5px] border-divider bg-elevated/95 shadow-[0_10px_28px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.4)]',
+      badge: 'rounded-sm bg-gradient-to-b from-[#ff9f0a] to-[#e07b00] text-white shadow-inner',
+      bar: 'bg-blue',
+    };
   }
+  return {
+    shell:
+      'rounded-2xl border border-white/20 bg-elevated/86 shadow-[0_16px_40px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl',
+    badge: 'rounded-full bg-[#ff9f0a] text-white shadow-[0_0_12px_rgba(255,159,10,0.4)]',
+    bar: 'bg-[#ff9f0a]',
+  };
 }
 
 /** Displays a random network-related joke popup whenever the connection is slow or buffering stalls. */

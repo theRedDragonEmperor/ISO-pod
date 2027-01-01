@@ -1,4 +1,4 @@
-import { Disc3, Headphones, ListMusic, MessageSquarePlus, Sparkles, X } from 'lucide-react';
+import { Disc3, Headphones, ListMusic, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LogoMark } from '@/components/icons/LogoMark';
@@ -86,9 +86,9 @@ export function WelcomeModal() {
               <Disc3 size={16} />
             </span>
             <div>
-              <p className="type-callout-emphasized text-primary">Synced Lyrics, 26 Visualizers &amp; Share Cards</p>
+              <p className="type-callout-emphasized text-primary">Synced Lyrics, Visualizer &amp; Share Cards</p>
               <p className="mt-0.5 type-caption text-secondary">
-                Sing along with word-by-word lyrics, 25 dynamic lyric FX, real-time audio visualizers, and Spotify-style
+                Sing along with word-by-word lyrics, clean lyric reveal effects, beat-reactive visualizers, and
                 shareable lyric quote cards.
               </p>
             </div>
@@ -99,41 +99,15 @@ export function WelcomeModal() {
               <ListMusic size={16} />
             </span>
             <div>
-              <p className="type-callout-emphasized text-primary">Import Playlists &amp; Replay Stats</p>
+              <p className="type-callout-emphasized text-primary">Playlists, Offline Cache &amp; Listen Together</p>
               <p className="mt-0.5 type-caption text-secondary">
-                Import unlimited playlists from Spotify, YouTube Music, or Deezer — saved locally in your browser across
-                sessions alongside your listening stats.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 rounded-[14px] border border-key/30 bg-key/10 p-3.5">
-            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-key-bg text-white">
-              <MessageSquarePlus size={16} />
-            </span>
-            <div>
-              <p className="type-callout-emphasized text-primary">Feedback &amp; Suggestions</p>
-              <p className="mt-0.5 type-caption text-secondary">
-                Found a bug or have a feature idea? Open <strong>Sidebar → Feedback &amp; Suggestions</strong> or{' '}
-                <strong>Settings → Support &amp; Diagnostics</strong> anytime to send feedback directly to the developer
-                with automatic diagnostics.
+                Build your local library, save tracks offline, and listen in sync with friends across iOS, Android, and Windows.
               </p>
             </div>
           </div>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              dismiss();
-              useUi.getState().setBugReportOpen(true);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-[12px] bg-quinary px-3.5 type-callout-emphasized text-primary hover:bg-quaternary"
-          >
-            <MessageSquarePlus size={14} />
-            <span>Feedback &amp; Suggestions</span>
-          </button>
           <button
             type="button"
             onClick={dismiss}

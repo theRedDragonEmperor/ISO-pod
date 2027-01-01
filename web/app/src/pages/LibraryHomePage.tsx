@@ -21,9 +21,10 @@ import { Artwork } from '@/components/music/Artwork';
 import { EmptyState } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { useLocalLibrary, type LocalPlaylist } from '@/data/music/localLibrary';
+import { downloadM3uPlaylist } from '@/data/music/m3u';
 import { importExternalPlaylist, type ImportProgress } from '@/data/music/playlistImport';
 import { usePlayer } from '@/state/player';
-import { seeAllTracks } from './pageStyles';
+import { compactButton, pageInput, primaryButton, seeAllTracks } from './pageStyles';
 
 type LibraryTab = 'overview' | 'favorites' | 'recent' | 'playlist';
 
@@ -287,7 +288,7 @@ export default function LibraryHomePage() {
                     setImportFeedback(null);
                   }}
                   aria-expanded={importOpen}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-quinary px-3 type-callout-emphasized text-key transition-colors hover:bg-quaternary"
+                  className={`${compactButton} text-key`}
                 >
                   <Download size={14} aria-hidden />
                   <span>Import Playlist</span>
@@ -296,7 +297,7 @@ export default function LibraryHomePage() {
                   type="button"
                   onClick={handleExportBackup}
                   title="Download a JSON backup of all your playlists, liked songs, and history"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-quinary px-3 type-callout-emphasized text-secondary transition-colors hover:bg-quaternary hover:text-primary"
+                  className={compactButton}
                 >
                   <Download size={14} aria-hidden />
                   <span>Backup</span>
@@ -305,7 +306,7 @@ export default function LibraryHomePage() {
                   type="button"
                   onClick={() => backupInputRef.current?.click()}
                   title="Restore playlists and liked songs from a JSON backup"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-quinary px-3 type-callout-emphasized text-secondary transition-colors hover:bg-quaternary hover:text-primary"
+                  className={compactButton}
                 >
                   <Upload size={14} aria-hidden />
                   <span>Restore</span>
@@ -318,19 +319,19 @@ export default function LibraryHomePage() {
                   onChange={handleImportBackup}
                 />
               </div>
-              <form className="flex items-center gap-2" onSubmit={handleCreatePlaylist}>
+              <form className="flex w-full items-center gap-2 sm:w-auto" onSubmit={handleCreatePlaylist}>
                 <input
                   type="text"
                   placeholder="New playlist name…"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   aria-label="New playlist name"
-                  className="h-8 w-[min(210px,52vw)] rounded-[8px] border-0 bg-quinary px-3 type-body text-primary placeholder:text-tertiary"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-divider/60 bg-quinary px-3 type-body text-primary placeholder:text-tertiary focus:outline-none focus:ring-2 focus:ring-key/50 sm:w-[210px] sm:flex-none"
                 />
                 <button
                   type="submit"
                   disabled={!newName.trim()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[8px] bg-key-bg px-3 type-callout-emphasized text-white disabled:opacity-40"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md bg-key-bg px-3 type-callout-emphasized text-white transition-[filter,transform,opacity] hover:brightness-110 active:scale-95 disabled:opacity-40"
                 >
                   <Plus size={14} aria-hidden />
                   <span>Create</span>
@@ -340,7 +341,7 @@ export default function LibraryHomePage() {
             {importOpen && (
               <form
                 onSubmit={handleImportPlaylist}
-                className="mb-4 flex flex-col gap-2.5 rounded-[12px] bg-quinary p-3.5"
+                className="mb-4 flex flex-col gap-2.5 rounded-card-sm border border-divider/70 bg-quinary p-3.5"
               >
                 <p className="type-callout text-secondary">
                   Paste any <strong className="text-primary">YouTube Music / YouTube</strong>,{' '}
@@ -356,12 +357,12 @@ export default function LibraryHomePage() {
                     onChange={(e) => setImportUrl(e.target.value)}
                     disabled={importing}
                     aria-label="YouTube Music, Spotify, or Deezer playlist URL"
-                    className="h-9 min-w-0 flex-1 rounded-[8px] border-0 bg-quaternary px-3 type-body text-primary placeholder:text-tertiary"
+                    className={pageInput}
                   />
                   <button
                     type="submit"
                     disabled={importing || !importUrl.trim()}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] bg-key-bg px-3.5 type-callout-emphasized text-white disabled:opacity-50"
+                    className={primaryButton}
                   >
                     {importing && <Loader2 size={14} className="animate-spin" aria-hidden />}
                     <span>{importing ? 'Importing…' : 'Import'}</span>
@@ -558,6 +559,18 @@ export default function LibraryHomePage() {
                 >
                   <Sparkles size={14} aria-hidden />
                   <span>Dedupe</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadM3uPlaylist(activePlaylist);
+                    setPlaylistNotice(`Exported “${activePlaylist.title}” (.m3u8).`);
+                    setTimeout(() => setPlaylistNotice(null), 2400);
+                  }}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] bg-quinary px-3.5 type-callout-emphasized text-secondary hover:bg-quaternary hover:text-primary"
+                >
+                  <Download size={14} aria-hidden />
+                  <span>Export .m3u8</span>
                 </button>
               </div>
               {playlistNotice && (

@@ -1,11 +1,12 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { Check, ChevronDown, Download, Languages, Loader2, Minus, Plus, Settings2, Share2, Speech } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Check, ChevronDown, Copy, Download, Languages, Loader2, Minus, Plus, Settings2, Share2, Speech } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useCanvas } from '@/data/spotify/canvas';
 import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
+import { buildLyricFilename, downloadTextFile, ttmlToLrc, ttmlToPlainText } from '@/lyrics/export';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
 import { shareOrDownloadLyricCard } from '@/lyrics/lyricCard';
 import { parseTtml } from '@/lyrics/parse';
@@ -50,23 +51,13 @@ const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-eve
 const LYRIC_FONT = "'ISOpod SF Pro Display', 'DM Sans', system-ui, sans-serif";
 
 function lyricFontForUi(uiMode: AppUiMode): string {
-  switch (uiMode) {
-    case 'editorial':
-      return "'Playfair Display', Georgia, 'Times New Roman', serif";
-    case 'secondary':
-      return "'Space Grotesk', 'DM Sans', 'Arial Black', system-ui, sans-serif";
-    case 'bento':
-      return "-apple-system, BlinkMacSystemFont, 'ISOpod SF Pro Display', 'DM Sans', system-ui, sans-serif";
-    case 'retro':
-      return "'Lucida Grande', 'Trebuchet MS', 'ISOpod SF Pro Display', system-ui, sans-serif";
-    case 'anime':
-      return "'M PLUS Rounded 1c', 'ISOpod SF Pro Display', 'DM Sans', system-ui, sans-serif";
-    default:
-      return LYRIC_FONT;
+  if (uiMode === 'retro') {
+    return "'Lucida Grande', 'Trebuchet MS', 'ISOpod SF Pro Display', system-ui, sans-serif";
   }
+  return LYRIC_FONT;
 }
 
-function lyricRevealCss(effect: LyricRevealEffect | 'off', accent: string): string {
+function lyricRevealCss(effect: LyricRevealEffect | 'off', accent: string, isRetro = false): string {
   if (effect === 'off') {
     return `
       .lyrics-line {
@@ -77,49 +68,46 @@ function lyricRevealCss(effect: LyricRevealEffect | 'off', accent: string): stri
       .lyrics-line.lyrics-activest:not(.lyrics-gap) {
         animation: none !important;
         transform: none !important;
-        text-shadow: none !important;
       }
     `;
   }
 
-  const noTransitionRule = `
+  // All reveal effects animate ONLY the outer .lyrics-line box so am-lyrics'
+  // internal word/syllable/masked-word-wipe geometry stays 100% intact.
+  const lineBase = `
     .lyrics-line.active:not(.lyrics-gap),
     .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-      transition: background-color 180ms ease !important;
-      will-change: transform, opacity, filter;
+      transition: background-color 220ms ease, border-color 220ms ease, box-shadow 260ms ease !important;
+      will-change: transform, opacity;
+      text-shadow: none !important;
     }
   `;
 
   switch (effect) {
     case 'fluid':
-      return `${noTransitionRule}
+      return `${lineBase}
         @keyframes isopod-fluid-reveal {
           0% {
-            opacity: 0.25;
-            transform: scale(0.97) translate3d(0, 10px, 0);
-            -webkit-filter: blur(2px);
-            filter: blur(2px);
+            opacity: 0.42;
+            transform: scale(0.972) translate3d(0, 9px, 0);
           }
           100% {
             opacity: 1;
-            transform: scale(1.032) translate3d(0, 0, 0);
-            -webkit-filter: blur(0px);
-            filter: blur(0px);
+            transform: scale(1.028) translate3d(0, 0, 0);
           }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-fluid-reveal 460ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
-          text-shadow: 0 0 18px rgba(255, 255, 255, 0.42), 0 0 38px rgba(255, 255, 255, 0.16) !important;
+          animation: isopod-fluid-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
       `;
     case 'typewriter':
-      return `
+      return `${lineBase}
         @keyframes isopod-typewriter-wipe {
           0% {
             -webkit-clip-path: inset(0 100% 0 0);
             clip-path: inset(0 100% 0 0);
-            opacity: 0.65;
+            opacity: 0.72;
           }
           100% {
             -webkit-clip-path: inset(0 0% 0 0);
@@ -127,397 +115,154 @@ function lyricRevealCss(effect: LyricRevealEffect | 'off', accent: string): stri
             opacity: 1;
           }
         }
-        @keyframes isopod-typewriter-caret {
-          0%, 49% { border-right-color: ${accent}; }
-          50%, 100% { border-right-color: transparent; }
-        }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transition: opacity 120ms ease !important;
-          transform: scale(1.025) translate3d(0, 0, 0) !important;
-          filter: none !important;
-        }
-        .lyrics-line.active:not(.lyrics-gap) .lyrics-line-container,
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) .lyrics-line-container {
-          display: inline-block;
-          max-width: 100%;
-          border-radius: 0 !important;
-          border-right: 2.5px solid ${accent};
-          padding-right: 6px;
-          -webkit-backface-visibility: hidden;
-          backface-visibility: hidden;
-          animation:
-            isopod-typewriter-wipe 620ms cubic-bezier(0.22, 1, 0.36, 1) both,
-            isopod-typewriter-caret 720ms step-end infinite;
-          text-shadow: 0 0 14px rgba(255, 255, 255, 0.45) !important;
-          text-shadow: 0 0 14px color-mix(in srgb, ${accent} 45%, transparent) !important;
+          animation: isopod-typewriter-wipe 580ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+          transform: scale(1.02) translate3d(0, 0, 0);
         }
       `;
     case 'karaoke':
-      return `
+      return `${lineBase}
         @keyframes isopod-karaoke-enter {
-          0% { opacity: 0.4; transform: scale(0.97) translate3d(0, 6px, 0); }
-          100% { opacity: 1; transform: scale(1.04) translate3d(0, -1px, 0); }
+          0% { opacity: 0.5; transform: scale(0.978) translate3d(0, 5px, 0); }
+          100% { opacity: 1; transform: scale(1.028) translate3d(0, -1px, 0); }
         }
         @keyframes isopod-karaoke-sweep {
-          0% { transform: scaleX(0) translateZ(0); opacity: 0.4; }
+          0% { transform: scaleX(0) translateZ(0); opacity: 0.45; }
           100% { transform: scaleX(1) translateZ(0); opacity: 1; }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transition: opacity 140ms ease !important;
-          animation: isopod-karaoke-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 18px rgba(255, 255, 255, 0.52) !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 55%, rgba(255,255,255,0.4)) !important;
-        }
-        .lyrics-line.active:not(.lyrics-gap) .lyrics-line-container,
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) .lyrics-line-container {
           position: relative;
-          display: inline-block;
-          max-width: 100%;
-          padding-bottom: 4px;
+          padding-bottom: 8px !important;
+          animation: isopod-karaoke-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
-        .lyrics-line.active:not(.lyrics-gap) .lyrics-line-container::after,
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) .lyrics-line-container::after {
+        .lyrics-line.active:not(.lyrics-gap)::after,
+        .lyrics-line.lyrics-activest:not(.lyrics-gap)::after {
           content: '';
           position: absolute;
-          left: 0;
-          right: 0;
-          bottom: 0;
+          left: 10px;
+          right: 10px;
+          bottom: 2px;
           height: 2.5px;
           border-radius: 999px;
-          background: ${accent};
-          background: linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 35%, #ffffff));
+          background: linear-gradient(90deg, ${accent}, ${isRetro ? '#5bb0ff' : `color-mix(in srgb, ${accent} 32%, #ffffff)`});
           transform-origin: left center;
-          animation: isopod-karaoke-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .lyrics-line.active .lyplus-word.active,
-        .lyrics-line.active .lyrics-word.active,
-        .lyrics-line.active .lyrics-syllable.active {
-          transform: scale(1.06) translate3d(0, -1.5px, 0);
-          text-shadow: 0 0 16px ${accent} !important;
+          pointer-events: none;
+          animation: isopod-karaoke-sweep 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
       `;
-    case 'cinematic':
-      return `${noTransitionRule}
-        @keyframes isopod-cinematic-focus {
+    case 'liquid-fill':
+      return `${lineBase}
+        @keyframes isopod-liquid-mask {
           0% {
-            opacity: 0.2;
-            -webkit-filter: blur(6px);
-            filter: blur(6px);
-            transform: scale(0.94) translate3d(0, 10px, 0);
+            -webkit-mask-position: 100% 0;
+            mask-position: 100% 0;
           }
           100% {
-            opacity: 1;
-            -webkit-filter: blur(0px);
-            filter: blur(0px);
-            transform: scale(1.035) translate3d(0, 0, 0);
+            -webkit-mask-position: 0% 0;
+            mask-position: 0% 0;
           }
+        }
+        @keyframes isopod-liquid-enter {
+          0% { opacity: 0.6; transform: scale(0.985) translate3d(0, 5px, 0); }
+          100% { opacity: 1; transform: scale(1.028) translate3d(0, 0, 0); }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-cinematic-focus 580ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
-          text-shadow: 0 0 24px rgba(255, 255, 255, 0.55) !important;
-          text-shadow:
-            0 0 24px color-mix(in srgb, ${accent} 45%, rgba(255,255,255,0.45)),
-            0 0 48px color-mix(in srgb, ${accent} 25%, transparent) !important;
+          -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, rgba(0, 0, 0, 0.28) 55%, rgba(0, 0, 0, 0.28) 100%);
+          mask-image: linear-gradient(90deg, #000 0%, #000 45%, rgba(0, 0, 0, 0.28) 55%, rgba(0, 0, 0, 0.28) 100%);
+          -webkit-mask-size: 220% 100%;
+          mask-size: 220% 100%;
+          -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+          animation:
+            isopod-liquid-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both,
+            isopod-liquid-mask 1050ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
       `;
     case 'kinetic':
-      return `${noTransitionRule}
+      return `${lineBase}
         @keyframes isopod-kinetic-pop {
           0% {
-            opacity: 0.3;
-            transform: translate3d(-14px, 8px, 0) scale(0.92);
+            opacity: 0.35;
+            transform: scale(0.93) translate3d(-10px, 9px, 0) rotate(-1.2deg);
           }
-          65% {
+          58% {
             opacity: 1;
-            transform: translate3d(5px, -2px, 0) scale(1.06);
+            transform: scale(1.045) translate3d(2px, -1.5px, 0) rotate(0.3deg);
           }
           100% {
             opacity: 1;
-            transform: translate3d(0, 0, 0) scale(1.035);
+            transform: scale(1.028) translate3d(0, 0, 0) rotate(0deg);
           }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-kinetic-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both !important;
-          text-shadow: 0 0 18px rgba(255, 255, 255, 0.45) !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 50%, rgba(255,255,255,0.35)) !important;
+          animation: isopod-kinetic-pop 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both !important;
         }
       `;
-    case 'neon':
-      return `${noTransitionRule}
-        @keyframes isopod-neon-ignite {
-          0% { opacity: 0.25; transform: scale(0.97) translateZ(0); filter: brightness(0.8); }
-          18% { opacity: 0.95; filter: brightness(1.35); }
-          32% { opacity: 0.45; filter: brightness(0.9); }
-          50% { opacity: 1; filter: brightness(1.45); }
-          100% { opacity: 1; transform: scale(1.035) translateZ(0); filter: brightness(1.1); }
+    case 'flip-up':
+      return `${lineBase}
+        @keyframes isopod-flip-up {
+          0% {
+            opacity: 0.18;
+            transform: translate3d(0, 20px, 0) scale(0.985);
+            -webkit-clip-path: inset(0 0 100% 0);
+            clip-path: inset(0 0 100% 0);
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1.024);
+            -webkit-clip-path: inset(0 0 0% 0);
+            clip-path: inset(0 0 0% 0);
+          }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-neon-ignite 540ms ease-out both !important;
-          text-shadow:
-            0 0 10px #fff,
-            0 0 22px ${accent},
-            0 0 42px ${accent} !important;
-        }
-      `;
-    case 'wave':
-      return `${noTransitionRule}
-        @keyframes isopod-wave-float {
-          0% { opacity: 0.25; transform: translate3d(0, 12px, 0) rotate(-1.2deg) scale(0.96); }
-          55% { opacity: 1; transform: translate3d(0, -3px, 0) rotate(0.6deg) scale(1.045); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-wave-float 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 6px 24px color-mix(in srgb, ${accent} 55%, transparent) !important;
-        }
-      `;
-    case 'flip':
-      return `${noTransitionRule}
-        @keyframes isopod-3d-flip {
-          0% { opacity: 0.15; transform: perspective(600px) rotateX(62deg) translate3d(0, 10px, 0) scale(0.95); }
-          70% { opacity: 1; transform: perspective(600px) rotateX(-6deg) translate3d(0, -1px, 0) scale(1.04); }
-          100% { opacity: 1; transform: perspective(600px) rotateX(0deg) translate3d(0, 0, 0) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center bottom;
-          -webkit-backface-visibility: hidden;
-          backface-visibility: hidden;
-          animation: isopod-3d-flip 520ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 4px 20px color-mix(in srgb, ${accent} 45%, rgba(0,0,0,0.4)) !important;
-        }
-      `;
-    case 'glitch':
-      return `${noTransitionRule}
-        @keyframes isopod-cyber-glitch {
-          0% { opacity: 0.35; transform: translate3d(-4px, 2px, 0) skewX(-6deg); text-shadow: -3px 0 #00f0ff, 3px 0 #ff0055; }
-          25% { opacity: 0.9; transform: translate3d(4px, -2px, 0) skewX(5deg); text-shadow: 3px 0 #00f0ff, -3px 0 #ff0055; }
-          50% { opacity: 0.85; transform: translate3d(-2px, 1px, 0) skewX(-2deg); text-shadow: -2px 0 #34d399, 2px 0 ${accent}; }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) skewX(0deg) scale(1.035); text-shadow: 0 0 18px color-mix(in srgb, ${accent} 55%, #00f0ff); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-cyber-glitch 420ms steps(4, end) both !important;
-        }
-      `;
-    case 'spotlight':
-      return `${noTransitionRule}
-        @keyframes isopod-spotlight-sweep {
-          0% { opacity: 0.3; transform: scale(0.96) translateZ(0); filter: brightness(0.85); }
-          50% { opacity: 1; transform: scale(1.05) translateZ(0); filter: brightness(1.35); }
-          100% { opacity: 1; transform: scale(1.035) translateZ(0); filter: brightness(1); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-spotlight-sweep 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 26px rgba(255, 255, 255, 0.72), 0 0 40px ${accent} !important;
-        }
-      `;
-    case 'elastic':
-      return `${noTransitionRule}
-        @keyframes isopod-elastic-bounce {
-          0% { opacity: 0.25; transform: scale(0.84, 1.18) translate3d(0, 8px, 0); }
-          45% { opacity: 1; transform: scale(1.08, 0.94) translate3d(0, -3px, 0); }
-          75% { opacity: 1; transform: scale(0.99, 1.03) translate3d(0, 1px, 0); }
-          100% { opacity: 1; transform: scale(1.035, 1.035) translate3d(0, 0, 0); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-elastic-bounce 540ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 52%, rgba(255,255,255,0.4)) !important;
+          animation: isopod-flip-up 460ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
       `;
     case 'curtain':
-      return `${noTransitionRule}
-        @keyframes isopod-curtain-split {
-          0% { opacity: 0.2; -webkit-clip-path: inset(0 50% 0 50%); clip-path: inset(0 50% 0 50%); transform: scale(0.97); }
-          100% { opacity: 1; -webkit-clip-path: inset(0 0% 0 0%); clip-path: inset(0 0% 0 0%); transform: scale(1.035); }
+      return `${lineBase}
+        @keyframes isopod-curtain-open {
+          0% {
+            opacity: 0.28;
+            -webkit-clip-path: inset(0 50% 0 50%);
+            clip-path: inset(0 50% 0 50%);
+            transform: scale(0.97) translate3d(0, 0, 0);
+          }
+          100% {
+            opacity: 1;
+            -webkit-clip-path: inset(0 0% 0 0%);
+            clip-path: inset(0 0% 0 0%);
+            transform: scale(1.028) translate3d(0, 0, 0);
+          }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-curtain-split 480ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 48%, rgba(255,255,255,0.35)) !important;
+          animation: isopod-curtain-open 520ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
       `;
-    case 'ember':
-      return `${noTransitionRule}
-        @keyframes isopod-ember-rise {
-          0% { opacity: 0.2; transform: translate3d(0, 14px, 0) scale(0.94); filter: saturate(1.4); }
-          60% { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.045); filter: saturate(1.25); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.035); filter: saturate(1); }
+    case 'echo-drift':
+      return `${lineBase}
+        @keyframes isopod-echo-drift {
+          0% {
+            opacity: 0.2;
+            transform: translate3d(-16px, 2px, 0) scale(0.985);
+          }
+          65% {
+            opacity: 0.96;
+            transform: translate3d(2px, 0, 0) scale(1.028);
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1.028);
+          }
         }
         .lyrics-line.active:not(.lyrics-gap),
         .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-ember-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 4px 18px rgba(255, 120, 40, 0.65), 0 0 30px ${accent} !important;
-        }
-      `;
-    case 'ripple':
-      return `${noTransitionRule}
-        @keyframes isopod-ripple-echo {
-          0% { opacity: 0.25; transform: scale(0.91); text-shadow: 0 0 0 transparent; }
-          50% { opacity: 1; transform: scale(1.055); text-shadow: 0 0 32px ${accent}, 0 0 60px rgba(255,255,255,0.45); }
-          100% { opacity: 1; transform: scale(1.035); text-shadow: 0 0 18px color-mix(in srgb, ${accent} 50%, rgba(255,255,255,0.35)); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-ripple-echo 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-        }
-      `;
-    case 'prism':
-      return `${noTransitionRule}
-        @keyframes isopod-prism-shift {
-          0% { opacity: 0.3; transform: translate3d(0, 6px, 0) scale(0.96); filter: hue-rotate(-90deg) saturate(1.5); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.035); filter: hue-rotate(0deg) saturate(1); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-prism-shift 600ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: -2px 0 rgba(56, 189, 248, 0.55), 2px 0 rgba(236, 72, 153, 0.55), 0 0 22px ${accent} !important;
-        }
-      `;
-    case 'drop':
-      return `${noTransitionRule}
-        @keyframes isopod-gravity-drop {
-          0% { opacity: 0.15; transform: translate3d(0, -16px, 0) scale(1.06); }
-          70% { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.02); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-gravity-drop 460ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 6px 20px color-mix(in srgb, ${accent} 48%, rgba(255,255,255,0.3)) !important;
-        }
-      `;
-    case 'zoom':
-      return `${noTransitionRule}
-        @keyframes isopod-cinema-zoom {
-          0% { opacity: 0.25; letter-spacing: 0.06em; transform: scale(1.1) translateZ(0); }
-          100% { opacity: 1; letter-spacing: normal; transform: scale(1.035) translateZ(0); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-cinema-zoom 520ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
-          text-shadow: 0 0 22px color-mix(in srgb, ${accent} 52%, rgba(255,255,255,0.4)) !important;
-        }
-      `;
-    case 'swing':
-      return `${noTransitionRule}
-        @keyframes isopod-pendulum-swing {
-          0% { opacity: 0.25; transform: rotateZ(-3.5deg) translate3d(0, 6px, 0) scale(0.96); }
-          55% { opacity: 1; transform: rotateZ(1.4deg) translate3d(0, -1px, 0) scale(1.04); }
-          100% { opacity: 1; transform: rotateZ(0deg) translate3d(0, 0, 0) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center top;
-          animation: isopod-pendulum-swing 540ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 48%, rgba(255,255,255,0.35)) !important;
-        }
-      `;
-    case 'shimmer':
-      return `${noTransitionRule}
-        @keyframes isopod-silk-shimmer {
-          0% { opacity: 0.3; filter: brightness(0.9); transform: scale(0.97); }
-          45% { opacity: 1; filter: brightness(1.45); transform: scale(1.045); }
-          100% { opacity: 1; filter: brightness(1.05); transform: scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-silk-shimmer 580ms ease-out both !important;
-          text-shadow: 0 0 22px rgba(255, 255, 255, 0.65), 0 0 36px ${accent} !important;
-        }
-      `;
-    case 'slideLeft':
-      return `${noTransitionRule}
-        @keyframes isopod-side-glide {
-          0% { opacity: 0.2; transform: translate3d(22px, 0, 0) scale(0.96); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-side-glide 440ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 48%, rgba(255,255,255,0.35)) !important;
-        }
-      `;
-    case 'heartbeat':
-      return `${noTransitionRule}
-        @keyframes isopod-beat-thump {
-          0% { opacity: 0.3; transform: scale(0.94); }
-          30% { opacity: 1; transform: scale(1.08); }
-          52% { opacity: 1; transform: scale(1.01); }
-          74% { opacity: 1; transform: scale(1.06); }
-          100% { opacity: 1; transform: scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-beat-thump 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 24px ${accent} !important;
-        }
-      `;
-    case 'blurSlide':
-      return `${noTransitionRule}
-        @keyframes isopod-motion-blur {
-          0% { opacity: 0.2; transform: translate3d(-24px, 0, 0); -webkit-filter: blur(5px); filter: blur(5px); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.035); -webkit-filter: blur(0px); filter: blur(0px); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-motion-blur 460ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 48%, rgba(255,255,255,0.35)) !important;
-        }
-      `;
-    case 'mirrorFlip':
-      return `${noTransitionRule}
-        @keyframes isopod-mirror-flip {
-          0% { opacity: 0.2; transform: perspective(600px) rotateY(48deg) scale(0.95); }
-          100% { opacity: 1; transform: perspective(600px) rotateY(0deg) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          -webkit-backface-visibility: hidden;
-          backface-visibility: hidden;
-          animation: isopod-mirror-flip 500ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 0 18px color-mix(in srgb, ${accent} 48%, rgba(255,255,255,0.35)) !important;
-        }
-      `;
-    case 'stamp':
-      return `${noTransitionRule}
-        @keyframes isopod-impact-stamp {
-          0% { opacity: 0.15; transform: scale(1.22); }
-          65% { opacity: 1; transform: scale(0.97); }
-          100% { opacity: 1; transform: scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          transform-origin: center center;
-          animation: isopod-impact-stamp 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-          text-shadow: 0 4px 20px ${accent} !important;
-        }
-      `;
-    case 'floatUp':
-      return `${noTransitionRule}
-        @keyframes isopod-feather-float {
-          0% { opacity: 0.15; transform: translate3d(0, 18px, 0) scale(0.97); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.035); }
-        }
-        .lyrics-line.active:not(.lyrics-gap),
-        .lyrics-line.lyrics-activest:not(.lyrics-gap) {
-          animation: isopod-feather-float 620ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
-          text-shadow: 0 0 22px rgba(255, 255, 255, 0.48) !important;
+          animation: isopod-echo-drift 540ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
       `;
     default:
@@ -531,146 +276,118 @@ function lyricAnimationsForUi(
   accent = '#fa243c',
   focusCurrentLine = true,
 ): string {
+  const isRetro = uiMode === 'retro';
   const reduced =
-    '@media (prefers-reduced-motion: reduce) { .lyrics-container, .lyrics-line, .lyrics-line.active, .lyrics-line.lyrics-activest, .lyrics-line.active::after, .lyrics-line.lyrics-activest::after { animation: none !important; transition: none !important; transform: none !important; clip-path: none !important; } }';
+    '@media (prefers-reduced-motion: reduce) { .lyrics-container, .lyrics-line, .lyrics-line.active, .lyrics-line.lyrics-activest, .lyrics-line.active::after, .lyrics-line.lyrics-activest::after, .lyrics-gap.active { animation: none !important; transition: none !important; transform: none !important; clip-path: none !important; -webkit-mask-image: none !important; mask-image: none !important; } }';
   const baseStage = `
     @keyframes lp-stage-in {
-      from { opacity: 0; transform: translate3d(0, 8px, 0); }
+      from { opacity: 0; transform: translate3d(0, 10px, 0); }
       to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
     .lyrics-container {
       scroll-behavior: smooth;
-      animation: lp-stage-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: lp-stage-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      padding-inline: 10px !important;
     }
     .lyrics-translation-container,
     .lyrics-romanization-container {
       display: block !important;
-      opacity: 0.88 !important;
-      color: var(--lyplus-text-secondary, rgba(255, 255, 255, 0.78)) !important;
-      font-size: 0.62em !important;
-      line-height: 1.35 !important;
+      opacity: 0.84 !important;
+      color: var(--lyplus-text-secondary, ${isRetro ? '#465063' : 'rgba(255, 255, 255, 0.72)'}) !important;
+      font-size: 0.58em !important;
+      line-height: 1.38 !important;
+      letter-spacing: 0.005em !important;
       margin-top: 6px !important;
       font-weight: 500 !important;
     }
   `;
   const focusOnlyCss = focusCurrentLine
     ? `
-      .lyrics-container:has(.lyrics-line.active, .lyrics-line.lyrics-activest, .lyrics-gap.active) .lyrics-line:not(.active):not(.lyrics-activest):not(.lyrics-gap.active) {
+      .lyrics-container:has(.lyrics-line.active:not(.lyrics-gap), .lyrics-line.lyrics-activest:not(.lyrics-gap)) .lyrics-line:not(.active):not(.lyrics-activest):not(.lyrics-gap.active) {
         opacity: 0 !important;
         pointer-events: none !important;
-        -webkit-filter: blur(4px) !important;
-        filter: blur(4px) !important;
-        transform: scale(0.94) !important;
+        transform: scale(0.955) translate3d(0, 4px, 0) !important;
+      }
+      .lyrics-container:has(.lyrics-gap.active) .lyrics-line:not(.lyrics-gap.active):not(.post-active-line):not(.next-active-line) {
+        opacity: 0.14 !important;
+        transform: scale(0.96) !important;
+      }
+      .lyrics-container:has(.lyrics-gap.active) .lyrics-line.post-active-line,
+      .lyrics-container:has(.lyrics-gap.active) .lyrics-line.next-active-line {
+        opacity: 0.38 !important;
+        transform: scale(0.985) translate3d(0, 2px, 0) !important;
       }
     `
     : '';
-  const effectOverride = lyricRevealCss(revealEffect, accent) + focusOnlyCss;
-  switch (uiMode) {
-    case 'secondary':
-      return `
-        ${baseStage}
-        .lyrics-line {
-          transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 220ms ease, background-color 220ms ease !important;
-          border-left: 4px solid transparent;
-          border-radius: 8px;
-          padding: 6px 12px;
-        }
-        .lyrics-line.active,
-        .lyrics-line.lyrics-activest {
-          transform: translate3d(8px, -2px, 0) scale(1.03);
-          border-left-color: #2563EB;
-          background-color: rgba(37, 99, 235, 0.1);
-          text-shadow: none !important;
-        }
-        ${effectOverride}
-        ${reduced}
-      `;
-    case 'editorial':
-      return `
-        ${baseStage}
-        .lyrics-line {
-          transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 380ms ease, border-color 340ms ease, letter-spacing 380ms ease !important;
-          border-left: 3px solid transparent;
-          padding: 5px 14px;
-        }
-        .lyrics-line.active,
-        .lyrics-line.lyrics-activest {
-          transform: translate3d(10px, 0, 0) scale(1.025);
-          border-left-color: #DC2626;
-          letter-spacing: -0.01em;
-          text-shadow: none !important;
-        }
-        ${effectOverride}
-        ${reduced}
-      `;
-    case 'bento':
-      return `
-        ${baseStage}
-        .lyrics-line {
-          transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease, background-color 320ms ease, box-shadow 320ms ease !important;
-          border-radius: 16px;
-          padding: 7px 14px;
-        }
-        .lyrics-line.active,
-        .lyrics-line.lyrics-activest {
-          transform: scale(1.03) translate3d(0, -2px, 0);
-          background-color: rgba(0, 102, 204, 0.12);
-          box-shadow: 0 4px 16px rgba(0, 102, 204, 0.12);
-          text-shadow: none !important;
-        }
-        ${effectOverride}
-        ${reduced}
-      `;
-    case 'retro':
-      return `
-        ${baseStage}
-        .lyrics-line {
-          transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, background 240ms ease, box-shadow 240ms ease !important;
-          border-radius: 10px;
-          padding: 6px 12px;
-        }
-        .lyrics-line.active,
-        .lyrics-line.lyrics-activest {
-          transform: scale(1.02) translate3d(3px, 0, 0);
-          background: linear-gradient(180deg, rgba(91, 176, 255, 0.28), rgba(20, 110, 245, 0.16));
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 8px rgba(20, 110, 245, 0.15);
-          text-shadow: none !important;
-        }
-        ${effectOverride}
-        ${reduced}
-      `;
-    case 'anime':
-      return `
-        ${baseStage}
-        .lyrics-line {
-          transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1), opacity 340ms ease, text-shadow 340ms ease, border-color 320ms ease !important;
-          border-left: 3px solid transparent;
-          padding: 5px 12px;
-        }
-        .lyrics-line.active,
-        .lyrics-line.lyrics-activest {
-          transform: translate3d(10px, -2px, 0) scale(1.045);
-          border-left-color: #FF3E8A;
-          text-shadow: 0 0 20px rgba(255, 62, 138, 0.7), 0 0 42px rgba(0, 210, 255, 0.4) !important;
-        }
-        ${effectOverride}
-        ${reduced}
-      `;
-    default:
-      return `
-        ${baseStage}
-        .lyrics-line {
-          transition: transform 460ms cubic-bezier(0.16, 1, 0.3, 1), opacity 400ms ease, text-shadow 400ms ease !important;
-        }
-        .lyrics-line.active,
-        .lyrics-line.lyrics-activest {
-          transform: scale(1.038) translate3d(0, 0, 0);
-          text-shadow: 0 0 24px rgba(255, 255, 255, 0.55), 0 0 48px color-mix(in srgb, ${accent} 32%, transparent) !important;
-        }
-        ${effectOverride}
-        ${reduced}
-      `;
+  const effectOverride = lyricRevealCss(revealEffect, accent, isRetro) + focusOnlyCss;
+  if (isRetro) {
+    return `
+      ${baseStage}
+      .lyrics-line {
+        transition:
+          transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 260ms ease,
+          background-color 240ms ease,
+          border-color 240ms ease,
+          box-shadow 260ms ease !important;
+        border-radius: 10px;
+        padding: 6px 12px !important;
+        margin: 2px 0 !important;
+        border: 1px solid transparent;
+        width: fit-content;
+        max-width: 100%;
+      }
+      .lyrics-line.active:not(.lyrics-gap),
+      .lyrics-line.lyrics-activest:not(.lyrics-gap) {
+        transform: scale(1.018) translate3d(3px, 0, 0);
+        background: linear-gradient(180deg, rgba(91, 176, 255, 0.3), rgba(20, 110, 245, 0.16));
+        border-color: rgba(20, 110, 245, 0.34);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 10px rgba(20, 110, 245, 0.18);
+        text-shadow: none !important;
+      }
+      .lyrics-line:not(.active):not(.lyrics-gap):hover {
+        background: rgba(20, 110, 245, 0.08) !important;
+        opacity: 0.88 !important;
+      }
+      .lyrics-gap {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 12px 6px !important;
+        margin: 4px 0 !important;
+        width: auto !important;
+        align-self: flex-start;
+      }
+      ${effectOverride}
+      ${reduced}
+    `;
   }
+  return `
+    ${baseStage}
+    .lyrics-line {
+      transition:
+        transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 220ms ease !important;
+      border-radius: 12px;
+      padding: 5px 10px !important;
+      margin: 0 !important;
+    }
+    .lyrics-line.active:not(.lyrics-gap),
+    .lyrics-line.lyrics-activest:not(.lyrics-gap) {
+      transform: scale(1.028) translate3d(0, 0, 0);
+      text-shadow: none !important;
+    }
+    .lyrics-gap {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 12px 10px !important;
+      margin: 4px 0 !important;
+    }
+    ${effectOverride}
+    ${reduced}
+  `;
 }
 
 function readLyricColors(uiMode: AppUiMode): { highlight: string; base: string; muted: string; accent: string } {
@@ -679,28 +396,16 @@ function readLyricColors(uiMode: AppUiMode): { highlight: string; base: string; 
   }
   const styles = getComputedStyle(document.documentElement);
   const keyAccent = styles.getPropertyValue('--keyColor').trim() || '#fa243c';
-  const themeAccent =
-    uiMode === 'secondary'
-      ? '#2563EB'
-      : uiMode === 'editorial'
-        ? '#DC2626'
-        : uiMode === 'bento'
-          ? '#0066CC'
-          : uiMode === 'retro'
-            ? '#146EF5'
-            : uiMode === 'anime'
-              ? '#FF3E8A'
-              : keyAccent;
   if (uiMode === 'primary') {
-    return { highlight: '#ffffff', base: 'rgba(255,255,255,0.92)', muted: 'rgba(255,255,255,0.45)', accent: themeAccent };
+    return { highlight: '#ffffff', base: 'rgba(255,255,255,0.92)', muted: 'rgba(255,255,255,0.45)', accent: keyAccent };
   }
-  const ink = styles.getPropertyValue('--systemPrimary').trim() || '#ffffff';
-  const muted = styles.getPropertyValue('--systemSecondary').trim() || 'rgba(255,255,255,0.55)';
+  const ink = styles.getPropertyValue('--systemPrimary').trim() || '#101622';
+  const muted = styles.getPropertyValue('--systemSecondary').trim() || '#465063';
   return {
-    highlight: uiMode === 'editorial' || uiMode === 'bento' || uiMode === 'retro' || uiMode === 'anime' ? themeAccent : ink,
+    highlight: '#146EF5',
     base: ink,
     muted,
-    accent: themeAccent,
+    accent: '#146EF5',
   };
 }
 
@@ -759,14 +464,12 @@ const HIDE_HEADER = `
 const LYRIC_ANIMATIONS = `
   @keyframes isopod-line-reveal {
     0% {
-      opacity: 0.62;
-      transform: scale(0.985) translate3d(0, 7px, 0);
-      filter: blur(1.5px);
+      opacity: 0.6;
+      transform: scale(0.982) translate3d(0, 7px, 0);
     }
     100% {
       opacity: 1;
       transform: scale(1.032) translate3d(0, 0, 0);
-      filter: blur(0px);
     }
   }
 
@@ -784,23 +487,21 @@ const LYRIC_ANIMATIONS = `
   .lyrics-line {
     transform-origin: left center;
     transition:
-      transform 0.46s cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-      filter 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-      text-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    will-change: transform, opacity;
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+      text-shadow 0.36s ease !important;
     cursor: pointer;
     border-radius: 10px;
     padding: 4px 8px;
     margin: -4px -8px;
   }
 
-  /* Active Lyric Line: Base focus state (no !important on opacity/filter so @keyframes can animate freely) */
+  /* Promote only the active line to its own compositor layer (avoids 100+ idle GPU layers per song) */
   .lyrics-line.active,
   .lyrics-line.lyrics-activest {
     transform: scale(1.032) translate3d(0, 0, 0);
     opacity: 1;
-    filter: blur(0px);
+    will-change: transform, opacity;
   }
 
   /* Staggered soft reveal for translation / romanization lines */
@@ -837,7 +538,7 @@ const LYRIC_ANIMATIONS = `
   }
 
   /* Tactile interactive hover: gentle brightening without twitching */
-  .lyrics-line:not(.active):hover {
+  .lyrics-line:not(.active):not(.lyrics-gap):hover {
     opacity: 0.85 !important;
     background: rgba(255, 255, 255, 0.05);
   }
@@ -848,52 +549,45 @@ const LYRIC_ANIMATIONS = `
     transition-duration: 0.1s !important;
   }
 
-  /* Instrumental gap dancing dots: soft gentle pulse */
+  /* Instrumental gap dancing dots: restrained, balanced soft breathing wave */
+  .lyrics-gap {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-height: 28px !important;
+    opacity: 0.72;
+  }
   .lyrics-gap.active {
-    animation: isopod-gap-pulse 1.6s ease-in-out infinite !important;
+    animation: isopod-gap-pulse 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite !important;
   }
   @keyframes isopod-gap-pulse {
     0%, 100% {
-      opacity: 0.7;
-      transform: scale(1);
+      opacity: 0.62;
+      transform: scale(0.98) translate3d(0, 0, 0);
     }
     50% {
       opacity: 1;
-      transform: scale(1.08);
-      filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.5));
+      transform: scale(1.05) translate3d(0, -1px, 0);
     }
   }
 
-  /* Word/syllable reveal: smooth lift + clean glow without boxy edges */
-  .lyrics-line .lyplus-word,
-  .lyrics-line .lyrics-word,
-  .lyrics-line .lyrics-syllable {
-    display: inline-block;
-    transition:
-      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.24s ease,
-      text-shadow 0.28s ease !important;
+  /* Keep am-lyrics' internal word/syllable/masked-word-wipe engine untouched so
+     sung syllables never collapse, double-paint, or leak glowing shadows. */
+  .lyrics-line .lyrics-syllable.masked-word-wipe,
+  .lyrics-line .lyrics-syllable span.char.masked-word-wipe {
+    position: relative !important;
   }
-
-  .lyrics-line.active .lyplus-word.active,
-  .lyrics-line.active .lyrics-word.active,
-  .lyrics-line.active .lyrics-syllable.active,
-  .lyrics-line.lyrics-activest .lyplus-word.active,
-  .lyrics-line.lyrics-activest .lyrics-word.active,
-  .lyrics-line.lyrics-activest .lyrics-syllable.active {
-    transform: translate3d(0, -1.5px, 0);
-    text-shadow: 0 0 14px rgba(255, 255, 255, 0.75);
+  .lyrics-line .lyrics-syllable,
+  .lyrics-line .lyrics-syllable span.char,
+  .lyrics-line .masked-word-wipe::before {
+    text-shadow: none !important;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lyrics-line,
-    .lyrics-line .lyplus-word,
-    .lyrics-line .lyrics-word,
-    .lyrics-line .lyrics-syllable {
+    .lyrics-line {
       transition: opacity 0.2s ease !important;
       transform: none !important;
       animation: none !important;
-      filter: none !important;
     }
     .lyrics-line.active,
     .lyrics-line.lyrics-activest,
@@ -912,9 +606,14 @@ const LYRIC_ANIMATIONS = `
  * side panel keeps the library's own sizes.
  */
 const FULL_SIZE =
-  ':host([data-full]) .lyrics-container { --lyplus-font-size-base: var(--isopod-lyric-size, 34px);' +
-  ' --am-lyrics-line-height: 1.2; --am-lyrics-line-spacing: calc(var(--isopod-lyric-size, 34px) * 0.7);' +
-  ' --lyrics-scroll-padding-top: 30%; --am-lyrics-inline-padding: 0px; }';
+  ':host([data-full]) .lyrics-container { --lyplus-font-size-base: var(--isopod-lyric-size, 32px);' +
+  ' --am-lyrics-line-height: 1.24; --am-lyrics-line-spacing: calc(var(--isopod-lyric-size, 32px) * 0.68);' +
+  ' --lyrics-scroll-padding-top: 28%; --am-lyrics-inline-padding: 8px; }';
+
+interface LyricsControlsHandle {
+  toggleRomanization: () => boolean;
+  download: (format: 'auto' | 'lrc' | 'ttml' | 'plain') => void;
+}
 
 /**
  * am-lyrics, exactly as it is, fed our TTML and a steered clock (prompt §10.2).
@@ -923,7 +622,15 @@ const FULL_SIZE =
  * dates readings by sample time" lesson. No React state per frame: the time is
  * written straight onto the element.
  */
-function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
+function LyricsView({
+  ttml,
+  full,
+  controlsRef,
+}: {
+  ttml: string;
+  full: boolean;
+  controlsRef: RefObject<LyricsControlsHandle | null>;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<AmLyricsElement | null>(null);
   const themeSheetRef = useRef<CSSStyleSheet | null>(null);
@@ -939,9 +646,6 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
   const revealEffect = useLyricsSettings((s) => s.revealEffect);
   const focusCurrentLine = useLyricsSettings((s) => s.focusCurrentLine);
   const uiMode = useUi((s) => s.uiMode);
-  const brutalPalette = useUi((s) => s.brutalPalette);
-  const customBrutalPrimary = useUi((s) => s.customBrutalPrimary);
-  const customBrutalSecondary = useUi((s) => s.customBrutalSecondary);
   const { scheme, preset, amoled } = useThemeSettings();
   const [displayTtml, setDisplayTtml] = useState(ttml);
 
@@ -1044,7 +748,7 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
       const fallbackStyle = el.shadowRoot?.querySelector('style[data-isopod-theme-lyrics]');
       if (fallbackStyle) fallbackStyle.textContent = themeCss;
     }
-  }, [uiMode, brutalPalette, customBrutalPrimary, customBrutalSecondary, scheme, preset, amoled, revealAnimationsEnabled, revealEffect, focusCurrentLine]);
+  }, [uiMode, scheme, preset, amoled, revealAnimationsEnabled, revealEffect, focusCurrentLine]);
 
   useEffect(() => {
     const el = element.current;
@@ -1139,96 +843,34 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
     };
   }, [deck, videoId, ttml, mixing, effectiveOffsetMs]);
 
-  const setAutoTranslate = useLyricsSettings((s) => s.setAutoTranslate);
-  const setTranslateLang = useLyricsSettings((s) => s.setTranslateLang);
-  const [romanizedOn, setRomanizedOn] = useState(false);
-  const [downloadFmt, setDownloadFmt] = useState('auto');
+  useEffect(() => {
+    controlsRef.current = {
+      toggleRomanization: () => {
+        const el = element.current;
+        if (!el?.toggleRomanization) return false;
+        el.toggleRomanization();
+        return Boolean(el.showRomanization);
+      },
+      download: (format) => {
+        const el = element.current;
+        if (!el) return;
+        el.downloadFormat = format;
+        el.downloadLyrics?.();
+      },
+    };
+    return () => {
+      controlsRef.current = null;
+    };
+  }, [controlsRef]);
 
-  // Fixed non-overlapping toolbar sits above the masked lyrics scroller so lines never collide with controls.
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        className={`flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pb-2 ${
-          full ? 'px-1' : 'px-3.5 pt-1 sm:px-4'
-        }`}
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            title="Toggle Romanization"
-            aria-label="Toggle romanization"
-            aria-pressed={romanizedOn}
-            onClick={() => {
-              const el = element.current;
-              if (!el?.toggleRomanization) return;
-              el.toggleRomanization();
-              setRomanizedOn(Boolean(el.showRomanization));
-            }}
-            className={`grid size-8 place-items-center rounded-[8px] transition-colors cursor-pointer ${
-              romanizedOn ? 'bg-key-bg text-white' : 'text-secondary hover:bg-quinary hover:text-primary'
-            }`}
-          >
-            <Speech size={16} aria-hidden />
-          </button>
-          <button
-            type="button"
-            title={autoTranslate ? `Translation on (${translateLang === 'hinglish' ? 'Hinglish' : 'English'})` : 'Turn on lyrics translation'}
-            aria-label="Toggle translation"
-            aria-pressed={autoTranslate}
-            onClick={() => setAutoTranslate(!autoTranslate)}
-            className={`inline-flex h-8 items-center gap-1 rounded-[8px] px-2 transition-colors cursor-pointer ${
-              autoTranslate ? 'bg-key-bg text-white' : 'text-secondary hover:bg-quinary hover:text-primary'
-            }`}
-          >
-            <Languages size={16} aria-hidden />
-            <span className="text-[11px] font-semibold">
-              {translateLang === 'hinglish' ? 'Hinglish' : 'EN'}
-            </span>
-          </button>
-          {autoTranslate && (
-            <select
-              aria-label="Translation language"
-              value={translateLang}
-              onChange={(e) => setTranslateLang(e.target.value)}
-              className="h-8 rounded-[8px] border border-white/15 bg-quinary/70 px-2 text-[11px] font-medium text-primary outline-none hover:bg-quinary cursor-pointer"
-            >
-              <option value="en">English</option>
-              <option value="hinglish">Hinglish</option>
-            </select>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <select
-            aria-label="Lyrics download format"
-            value={downloadFmt}
-            onChange={(e) => {
-              setDownloadFmt(e.target.value);
-              if (element.current) element.current.downloadFormat = e.target.value;
-            }}
-            className="h-8 rounded-[8px] border border-white/15 bg-quinary/70 px-2.5 type-callout text-primary outline-none hover:bg-quinary cursor-pointer"
-          >
-            <option value="auto">Auto</option>
-            <option value="lrc">LRC</option>
-            <option value="ttml">TTML</option>
-            <option value="plain">Plain</option>
-          </select>
-          <button
-            type="button"
-            title="Download Lyrics"
-            aria-label="Download lyrics"
-            onClick={() => element.current?.downloadLyrics?.()}
-            className="grid size-8 place-items-center rounded-[8px] text-secondary hover:bg-quinary hover:text-primary transition-colors cursor-pointer"
-          >
-            <Download size={16} aria-hidden />
-          </button>
-        </div>
-      </div>
       <div
         ref={host}
         className={
           full
-            ? 'flex min-h-0 flex-1 animate-[fade-in_360ms_ease-out] [mask-image:linear-gradient(180deg,transparent_0px,#000_28px,#000_55%,transparent)]'
-            : 'flex min-h-0 flex-1 animate-[fade-in_360ms_ease-out] [mask-image:linear-gradient(180deg,transparent_0px,#000_20px,#000_92%,transparent)]'
+            ? 'flex min-h-0 flex-1 animate-[fade-in_380ms_ease-out] px-1 [mask-image:linear-gradient(180deg,transparent_0px,#000_26px,#000_86%,transparent)]'
+            : 'flex min-h-0 flex-1 animate-[fade-in_380ms_ease-out] px-1 [mask-image:linear-gradient(180deg,transparent_0px,#000_22px,#000_90%,transparent)]'
         }
       />
     </div>
@@ -1243,8 +885,21 @@ function useUngranted(): string[] {
 
 const NO_STATES: Partial<Record<LyricsSourceId, SourceState>> = {};
 
-/** The provider picker: which provider these lyrics are from, and the others' answers for this track. */
-function ProviderPicker({ current, full }: { current: LyricsSourceId | null; full: boolean }) {
+/**
+ * Single sleek integrated toolbar for lyrics: provider switcher, romanization,
+ * translation, sync offset, copy, export menu (.lrc / .ttml / .txt), share card & settings.
+ */
+function LyricsToolbar({
+  current,
+  full,
+  controlsRef,
+  hasLyrics,
+}: {
+  current: LyricsSourceId | null;
+  full: boolean;
+  controlsRef: RefObject<LyricsControlsHandle | null>;
+  hasLyrics: boolean;
+}) {
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
   const states = useLyricsUi((s) => s.states[videoId]) ?? NO_STATES;
   const picked = useLyricsUi((s) => s.picked[videoId]);
@@ -1252,17 +907,62 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
   const autoTranslate = useLyricsSettings((s) => s.autoTranslate);
   const translateLang = useLyricsSettings((s) => s.translateLang);
   const setAutoTranslate = useLyricsSettings((s) => s.setAutoTranslate);
+  const setTranslateLang = useLyricsSettings((s) => s.setTranslateLang);
   const syncOffsetMs = useLyricsSettings((s) => s.syncOffsetMs);
   const perSongOffsets = useLyricsSettings((s) => s.perSongOffsets);
   const setSongSyncOffset = useLyricsSettings((s) => s.setSongSyncOffset);
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const lyricsQuery = useLyrics();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const uiMode = useUi((s) => s.uiMode);
+  const isRetro = uiMode === 'retro';
+
+  const [providerAnchor, setProviderAnchor] = useState<HTMLElement | null>(null);
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const [settings, setSettings] = useState(false);
+  const [romanizedOn, setRomanizedOn] = useState(false);
   const [sharingCard, setSharingCard] = useState(false);
-  const close = useCallback(() => setAnchor(null), []);
+  const [copiedLyrics, setCopiedLyrics] = useState(false);
+
+  const closeProvider = useCallback(() => setProviderAnchor(null), []);
+  const closeExport = useCallback(() => setExportAnchor(null), []);
   const label = current ? sourceById(current)?.label : 'Lyrics';
-  const activeOffset = (videoId && perSongOffsets[videoId] !== undefined) ? perSongOffsets[videoId]! : syncOffsetMs;
+  const activeOffset = videoId && perSongOffsets[videoId] !== undefined ? perSongOffsets[videoId]! : syncOffsetMs;
+
+  useEffect(() => {
+    setRomanizedOn(false);
+  }, [videoId, current]);
+
+  const handleCopyLyrics = async () => {
+    if (!lyricsQuery.data?.ttml) return;
+    const text = ttmlToPlainText(lyricsQuery.data.ttml);
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedLyrics(true);
+      window.setTimeout(() => setCopiedLyrics(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleDownloadLrc = () => {
+    if (!lyricsQuery.data?.ttml) return;
+    const lrc = ttmlToLrc(lyricsQuery.data.ttml, {
+      title: nowPlaying?.title,
+      artist: nowPlaying?.artist,
+      offsetMs: activeOffset,
+    });
+    const filename = buildLyricFilename(nowPlaying?.artist, nowPlaying?.title, 'lrc');
+    downloadTextFile(filename, lrc, 'text/plain;charset=utf-8');
+  };
+
+  const handleDownloadPlain = () => {
+    if (!lyricsQuery.data?.ttml) return;
+    const text = ttmlToPlainText(lyricsQuery.data.ttml);
+    if (!text) return;
+    const filename = buildLyricFilename(nowPlaying?.artist, nowPlaying?.title, 'txt');
+    downloadTextFile(filename, text, 'text/plain;charset=utf-8');
+  };
 
   const handleShareCard = async () => {
     if (!nowPlaying || !lyricsQuery.data?.ttml || sharingCard) return;
@@ -1293,38 +993,109 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
     }
   };
 
+  const chip = isRetro
+    ? 'retro-hw-btn text-primary hover:brightness-105'
+    : 'border border-white/10 bg-white/[0.06] text-white/82 hover:bg-white/[0.14] hover:text-white';
+  const chipActive = isRetro
+    ? 'border border-[#0c4fb8] bg-gradient-to-b from-[#5bb0ff] via-[#146ef5] to-[#0c4fb8] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]'
+    : 'border border-white/22 bg-key-bg text-white shadow-[0_2px_10px_color-mix(in_srgb,var(--keyColor)_36%,transparent)]';
+  const ghostIcon = isRetro
+    ? 'grid size-7 shrink-0 cursor-pointer place-items-center rounded-[7px] text-secondary transition-colors hover:bg-black/8 hover:text-primary disabled:opacity-35'
+    : 'grid size-7 shrink-0 cursor-pointer place-items-center rounded-[8px] text-white/70 transition-colors hover:bg-white/12 hover:text-white disabled:opacity-35';
+
   return (
-    // In full screen the picker sits quietly above the lines, shown on hover.
     <div
-      className={
+      className={`flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b ${
+        isRetro ? 'border-[#8e96a6]/45 bg-black/[0.04]' : 'border-white/[0.08] bg-white/[0.025]'
+      } ${
         full
-          ? 'mx-auto mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-full border border-white/10 bg-black/35 px-3 py-1 backdrop-blur-md opacity-0 transition-opacity duration-200 group-hover/panel:opacity-100 focus-within:opacity-100'
-          : 'flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3.5 pt-3.5 pb-1.5 pr-12 sm:px-4 sm:pt-4 sm:pr-13'
-      }
+          ? 'px-3.5 py-2 [@media(orientation:landscape)_and_(max-height:580px)]:py-1.5'
+          : 'px-3.5 pt-3 pb-2 pr-12 sm:px-4 sm:pt-3.5 sm:pr-13'
+      }`}
     >
-      <button
-        className="inline-flex min-w-0 max-w-[130px] items-center gap-1 rounded-[8px] px-2 py-1 type-callout-emphasized text-secondary hover:bg-quinary"
-        aria-haspopup="menu"
-        onClick={(e) => setAnchor(e.currentTarget)}
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown size={14} className="shrink-0" />
-      </button>
-      <div className="flex shrink-0 items-center gap-1">
-        {videoId && (
-          <div className="inline-flex h-7 items-center rounded-[8px] bg-quinary/70 px-1 text-[11px] font-medium text-secondary">
+      {/* Left: provider dropdown + romanization + translation */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          className={`inline-flex h-7 min-w-0 max-w-[132px] cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-semibold transition-colors ${chip}`}
+          aria-haspopup="menu"
+          onClick={(e) => setProviderAnchor(e.currentTarget)}
+        >
+          <span className="truncate">{label}</span>
+          <ChevronDown size={12} className="shrink-0 opacity-75" />
+        </button>
+
+        {hasLyrics && (
+          <>
             <button
               type="button"
-              className="grid size-5 place-items-center rounded hover:bg-quaternary hover:text-primary"
+              title="Toggle Romanization"
+              aria-label="Toggle romanization"
+              aria-pressed={romanizedOn}
+              onClick={() => {
+                const next = controlsRef.current?.toggleRomanization() ?? false;
+                setRomanizedOn(next);
+              }}
+              className={`grid size-7 cursor-pointer place-items-center rounded-[7px] transition-colors ${
+                romanizedOn ? chipActive : chip
+              }`}
+            >
+              <Speech size={13.5} aria-hidden />
+            </button>
+            <button
+              type="button"
+              title={autoTranslate ? `Translation on (${translateLang === 'hinglish' ? 'Hinglish' : 'English'})` : 'Turn on lyrics translation'}
+              aria-label="Toggle translation"
+              aria-pressed={autoTranslate}
+              onClick={() => setAutoTranslate(!autoTranslate)}
+              className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-semibold transition-colors ${
+                autoTranslate ? chipActive : chip
+              }`}
+            >
+              <Languages size={13} aria-hidden />
+              <span>{translateLang === 'hinglish' ? 'Hinglish' : 'EN'}</span>
+            </button>
+            {autoTranslate && (
+              <select
+                aria-label="Translation language"
+                value={translateLang}
+                onChange={(e) => setTranslateLang(e.target.value)}
+                className={`h-7 cursor-pointer rounded-[7px] px-1.5 text-[11px] font-medium outline-none ${
+                  isRetro
+                    ? 'border border-[#8e96a6]/60 bg-white/60 text-primary'
+                    : 'border border-white/14 bg-black/35 text-white hover:bg-black/50'
+                }`}
+              >
+                <option value="en">EN</option>
+                <option value="hinglish">Hinglish</option>
+              </select>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Right: sync offset + copy + unified export menu + share card + settings */}
+      <div className="flex shrink-0 items-center gap-1">
+        {videoId && hasLyrics && (
+          <div
+            className={`inline-flex h-7 items-center rounded-[7px] px-0.5 text-[10.5px] font-medium ${
+              isRetro
+                ? 'border border-[#8e96a6]/50 bg-black/[0.06] text-secondary'
+                : 'border border-white/10 bg-white/[0.05] text-white/75'
+            }`}
+          >
+            <button
+              type="button"
+              className="grid size-5 cursor-pointer place-items-center rounded transition-colors hover:bg-white/14 hover:text-primary"
               title="Delay lyrics (-100ms for this song)"
               aria-label="Delay lyrics 100ms"
               onClick={() => setSongSyncOffset(videoId, activeOffset - 100)}
             >
-              <Minus size={11} />
+              <Minus size={10} />
             </button>
             <button
               type="button"
-              className="min-w-[38px] px-1 text-center tabular-nums hover:text-primary"
+              className="min-w-[36px] cursor-pointer px-0.5 text-center tabular-nums transition-colors hover:text-primary"
               title="Per-song lyric offset (click to reset)"
               onClick={() => setSongSyncOffset(videoId, null)}
             >
@@ -1332,38 +1103,62 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
             </button>
             <button
               type="button"
-              className="grid size-5 place-items-center rounded hover:bg-quaternary hover:text-primary"
+              className="grid size-5 cursor-pointer place-items-center rounded transition-colors hover:bg-white/14 hover:text-primary"
               title="Advance lyrics (+100ms for this song)"
               aria-label="Advance lyrics 100ms"
               onClick={() => setSongSyncOffset(videoId, activeOffset + 100)}
             >
-              <Plus size={11} />
+              <Plus size={10} />
             </button>
           </div>
         )}
-        {lyricsQuery.data?.ttml && (
-          <button
-            type="button"
-            disabled={sharingCard}
-            className="grid size-7 place-items-center rounded-[8px] text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
-            aria-label="Share lyric card"
-            title="Share / Download Lyric Quote Card (PNG)"
-            onClick={() => void handleShareCard()}
-          >
-            <Share2 size={14} />
-          </button>
+        {hasLyrics && (
+          <>
+            <button
+              type="button"
+              className={ghostIcon}
+              aria-label="Copy plain lyrics"
+              title="Copy Plain Lyrics"
+              onClick={() => void handleCopyLyrics()}
+            >
+              {copiedLyrics ? <Check size={14} className="text-green" /> : <Copy size={13.5} />}
+            </button>
+            <button
+              type="button"
+              className={ghostIcon}
+              aria-label="Export lyrics"
+              aria-haspopup="menu"
+              title="Download / Export Lyrics"
+              onClick={(e) => setExportAnchor(e.currentTarget)}
+            >
+              <Download size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={sharingCard}
+              className={ghostIcon}
+              aria-label="Share lyric card"
+              title="Share / Download Lyric Quote Card (PNG)"
+              onClick={() => void handleShareCard()}
+            >
+              <Share2 size={13.5} />
+            </button>
+          </>
         )}
         <button
-          className="grid size-7 place-items-center rounded-[8px] text-secondary hover:bg-quinary"
+          type="button"
+          className={ghostIcon}
           aria-label="Lyric settings"
+          title="Lyric settings"
           onClick={() => setSettings(true)}
         >
-          <Settings2 size={16} />
+          <Settings2 size={15} />
         </button>
       </div>
-      {anchor && (
-        <Menu anchor={anchor} placement="below-end" onClose={close} label="Lyrics provider">
-          <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
+
+      {providerAnchor && (
+        <Menu anchor={providerAnchor} placement="below-end" onClose={closeProvider} label="Lyrics provider">
+          <MenuItem checked={!picked} onSelect={() => (closeProvider(), pick(videoId, null))}>
             Best available
           </MenuItem>
           <MenuSeparator />
@@ -1383,14 +1178,22 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
                     <Minus size={13} />
                   ) : undefined
                 }
-                onSelect={() => (close(), pick(videoId, id))}
+                onSelect={() => (closeProvider(), pick(videoId, id))}
               >
                 {sourceById(id)?.label}
               </MenuItem>
             );
           })}
           <MenuSeparator />
-          <MenuItem onSelect={() => (close(), setSettings(true))}>Lyric Settings…</MenuItem>
+          <MenuItem onSelect={() => (closeProvider(), setSettings(true))}>Lyric Settings…</MenuItem>
+        </Menu>
+      )}
+      {exportAnchor && (
+        <Menu anchor={exportAnchor} placement="below-end" onClose={closeExport} label="Export lyrics">
+          <MenuHeader>Export Format</MenuHeader>
+          <MenuItem onSelect={() => (closeExport(), handleDownloadLrc())}>Synced Lyrics (.lrc)</MenuItem>
+          <MenuItem onSelect={() => (closeExport(), controlsRef.current?.download('ttml'))}>Timed XML (.ttml)</MenuItem>
+          <MenuItem onSelect={() => (closeExport(), handleDownloadPlain())}>Plain Text (.txt)</MenuItem>
         </Menu>
       )}
       {settings && <LyricsSettings onClose={() => setSettings(false)} />}
@@ -1475,6 +1278,7 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
   const ungranted = useUngranted();
   const canvas = useCanvas();
   const fontReady = useLyricFont();
+  const controlsRef = useRef<LyricsControlsHandle | null>(null);
   const result = lyrics.data;
   const full = variant === 'full';
   const empty = full
@@ -1485,7 +1289,12 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
   return (
     <div className={full ? `${panel} ${fullSizes}` : panel}>
       {canvas && variant === 'panel' && <CanvasBackdrop url={canvas} />}
-      <ProviderPicker current={result?.source ?? null} full={full} />
+      <LyricsToolbar
+        current={result?.source ?? null}
+        full={full}
+        controlsRef={controlsRef}
+        hasLyrics={Boolean(result)}
+      />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
       {ungranted.length > 0 && !result && !lyrics.isFetching && <PermissionNotice origins={ungranted} />}
       {!hasTrack ? (
@@ -1498,7 +1307,7 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
           <Loader2 size={20} className="animate-spin" />
         </div>
       ) : result ? (
-        <LyricsView ttml={result.ttml} full={full} />
+        <LyricsView ttml={result.ttml} full={full} controlsRef={controlsRef} />
       ) : picked ? (
         <div className={empty}>
           <p className={emptyTitle}>Not on {sourceById(picked)?.label ?? 'this provider'}</p>

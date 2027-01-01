@@ -177,6 +177,26 @@ function hexToRgb(hex: string): string {
   return '250, 45, 72';
 }
 
+const UI_MODE_SURFACES: Record<string, { light: string; dark: string }> = {
+  primary: { light: '#ffffff', dark: '#1f1f1f' },
+  retro: { light: '#e3e5ea', dark: '#1c1e24' },
+};
+
+/** Syncs light/dark `<meta name="theme-color">` tags so iOS, Android, and Windows PWA bars match the active UI. */
+export function syncThemeColorMeta(): void {
+  if (typeof document === 'undefined') return;
+  const preset = THEME_PRESETS.find((p) => p.id === currentPreset) ?? THEME_PRESETS[0]!;
+  const uiMode = document.documentElement.dataset.uiMode || 'primary';
+  const surfaces = UI_MODE_SURFACES[uiMode] ?? UI_MODE_SURFACES.primary!;
+  const darkColor =
+    currentAmoled ? '#000000' : uiMode === 'primary' ? preset.surfaceDark : surfaces.dark;
+  const lightColor = surfaces.light;
+  const darkMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="dark"]');
+  const lightMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="light"]');
+  if (darkMeta) darkMeta.content = currentScheme === 'light' ? lightColor : darkColor;
+  if (lightMeta) lightMeta.content = currentScheme === 'dark' ? darkColor : lightColor;
+}
+
 function applyToDom() {
   if (typeof document === 'undefined') return;
 
@@ -212,12 +232,8 @@ function applyToDom() {
     root.style.removeProperty('--selectionColor');
   }
 
-  // 4. Update meta theme-color for PWA & mobile address bar
-  const preset = THEME_PRESETS.find((p) => p.id === currentPreset) ?? THEME_PRESETS[0]!;
-  const darkMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="dark"]');
-  if (darkMeta) {
-    darkMeta.content = currentAmoled ? '#000000' : preset.surfaceDark;
-  }
+  // 4. Update both light & dark meta theme-color tags for iOS, Android & Windows PWA chrome
+  syncThemeColorMeta();
 }
 
 function notify() {

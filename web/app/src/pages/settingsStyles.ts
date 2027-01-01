@@ -12,7 +12,7 @@ export const settingsUi = {
   /** The page title and its rows as one column, centred in the page. */
   centered: 'mx-auto max-w-[calc(720px+2*var(--body-gutter))]',
   body: 'mx-(--body-gutter) mt-5 mb-[120px] max-w-[720px]',
-  group: 'settings-group overflow-hidden rounded-[14px] border border-divider/70 bg-quinary/80 backdrop-blur-md shadow-sm',
+  group: 'settings-group overflow-hidden rounded-[14px] border border-divider/70 bg-quinary/80 shadow-sm',
   sectionHeader: 'settings-section-header mx-4 mt-7 mb-2.5 type-subhead-emphasized uppercase tracking-wider text-secondary',
   footer: 'mx-4 mt-2.5 type-callout leading-relaxed text-secondary',
 

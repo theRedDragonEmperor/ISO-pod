@@ -268,7 +268,7 @@ function InParty() {
         <p className={settingsUi.footer}>{status}</p>
         <button
           className={`inline-flex items-center gap-1.5 rounded-pill px-4 py-1.5 type-callout-emphasized transition-all active:scale-95 cursor-pointer ${
-            copied ? 'bg-[#30d158] text-white' : 'bg-key text-white hover:brightness-110 shadow-sm'
+            copied ? 'bg-green text-white' : 'bg-key text-white hover:brightness-110 shadow-sm'
           }`}
           onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
           title={link}

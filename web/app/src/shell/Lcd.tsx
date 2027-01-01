@@ -158,8 +158,18 @@ export function useLiveLyricLine(
 
     update();
     if (!playing) return;
-    const id = window.setInterval(update, 150);
-    return () => window.clearInterval(id);
+    const tick = () => {
+      if (!document.hidden) update();
+    };
+    const onVisibility = () => {
+      if (!document.hidden) update();
+    };
+    const id = window.setInterval(tick, 200);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [videoId, lines, playing, syncOffsetMs, autoTranslate, translations]);
 
   return active;
@@ -193,31 +203,33 @@ export function Lcd() {
     );
   }
 
+  const uiMode = useUi((s) => s.uiMode);
   const { videoId, title, artist } = nowPlaying;
   const album = track?.album ?? null;
   return (
     <div
-      className={`group/lcd relative grid h-full items-center gap-x-2.5 pt-0.5 pb-2 ${
+      className={`group/lcd relative grid h-full items-center gap-x-3 pt-0.5 pb-2 ${
+        uiMode === 'retro' ? 'retro-lcd-well my-1 h-[calc(100%-8px)] px-2.5 pb-2.5' : 'px-1'
+      } ${
         video
           ? showViz
-            ? 'grid-cols-[60px_minmax(0,1fr)_56px] lg:grid-cols-[60px_minmax(0,1fr)_80px] xl:grid-cols-[60px_minmax(0,1fr)_104px]'
-            : 'grid-cols-[60px_minmax(0,1fr)]'
+            ? 'grid-cols-[62px_minmax(0,1fr)] lg:grid-cols-[62px_minmax(0,1fr)_88px] xl:grid-cols-[62px_minmax(0,1fr)_108px]'
+            : 'grid-cols-[62px_minmax(0,1fr)]'
           : showViz
-            ? 'grid-cols-[34px_minmax(0,1fr)_56px] lg:grid-cols-[34px_minmax(0,1fr)_80px] xl:grid-cols-[34px_minmax(0,1fr)_104px]'
-            : 'grid-cols-[34px_minmax(0,1fr)]'
+            ? 'grid-cols-[38px_minmax(0,1fr)] lg:grid-cols-[38px_minmax(0,1fr)_88px] xl:grid-cols-[38px_minmax(0,1fr)_108px]'
+            : 'grid-cols-[38px_minmax(0,1fr)]'
       }`}
     >
-      {/* As Apple's: the artwork opens the full-screen player, with an expand glyph on hover. */}
+      {/* Artwork opens the full-screen player, with an expand glyph on hover. */}
       <button
-        // A music video plays here in small, at 16:9.
-        className={`group/art relative block h-[34px] overflow-hidden rounded-[6px] bg-joe p-0 transition-[filter,opacity] ${video ? 'w-[60px] bg-black' : 'w-[34px]'}`}
+        className={`group/art relative block h-[36px] shrink-0 overflow-hidden rounded-[7px] bg-joe p-0 shadow-sm transition-[filter,opacity] cursor-pointer ${video ? 'w-[62px] bg-black' : 'w-[36px]'}`}
         aria-label="Open full screen player"
         onClick={() => openFullScreen(true)}
       >
         {nowPlaying.artworkUrl && (
           <img
             key={nowPlaying.artworkUrl}
-            src={sizedArtwork(nowPlaying.artworkUrl, 34)}
+            src={sizedArtwork(nowPlaying.artworkUrl, 76)}
             alt=""
             referrerPolicy="no-referrer"
             decoding="async"
@@ -290,13 +302,13 @@ export function Lcd() {
           </span>
         )}
       </div>
-      {/* Dedicated non-overlapping visualizer column inside PlayerBar LCD */}
+      {/* Dedicated non-overlapping visualizer column on lg+ viewports */}
       {showViz && (
         <div
-          className="pointer-events-none flex h-[28px] w-full items-center overflow-hidden rounded-[6px] px-0.5"
+          className="pointer-events-none hidden h-[26px] w-full items-center overflow-hidden rounded-[6px] px-0.5 lg:flex"
           aria-hidden="true"
         >
-          <AudioVisualizer barCount={18} className="h-full w-full" />
+          <AudioVisualizer barCount={16} className="h-full w-full" />
         </div>
       )}
       <Progress />
@@ -309,27 +321,36 @@ const time =
   'pointer-events-none absolute bottom-[10px] type-[600_11px/13px] tabular-nums text-primary opacity-0 transition-opacity group-hover/scrub:opacity-100 group-data-dragging/scrub:opacity-100';
 
 /**
- * Elapsed time as a 2px line along the LCD's bottom (report §1). Hovering
- * shows the times; pressing or dragging on the line seeks.
+ * Elapsed time as a crisp line along the LCD's bottom. Hovering shows times;
+ * pressing or dragging on the line seeks.
  */
 function Progress() {
+  const uiMode = useUi((s) => s.uiMode);
   const { bar, elapsed, remaining, dragging, handlers } = useScrubber();
   return (
-    // The hit area: taller than the 2px line it carries.
     <div
       className="group/scrub absolute inset-x-0 bottom-0 h-3.5 cursor-pointer touch-none"
       data-scrubber
       data-dragging={dragging || undefined}
       {...handlers}
     >
-      <span ref={elapsed} className={`${time} left-0`} />
-      <span ref={remaining} className={`${time} right-0`} />
+      <span ref={elapsed} className={`${time} left-1`} />
+      <span ref={remaining} className={`${time} right-1`} />
       <div
-        className="absolute inset-x-0 bottom-[4px] h-[2.5px] overflow-hidden rounded-full bg-white/15 transition-[height,bottom] duration-100 ease-in group-hover/scrub:bottom-[3px] group-hover/scrub:h-1 group-data-dragging/scrub:bottom-[3px] group-data-dragging/scrub:h-1"
+        className={`absolute inset-x-1 bottom-[4px] h-[3px] overflow-hidden rounded-full transition-[height,bottom] duration-100 ease-in group-hover/scrub:bottom-[3px] group-hover/scrub:h-1 group-data-dragging/scrub:bottom-[3px] group-data-dragging/scrub:h-1 ${
+          uiMode === 'retro' ? 'mx-1.5 bg-black/15 shadow-inner' : 'bg-white/15'
+        }`}
         aria-hidden="true"
       >
         <MixWindowHighlight />
-        <div ref={bar} className="relative size-full origin-left scale-x-(--progress) bg-secondary [--progress:0]" />
+        <div
+          ref={bar}
+          className={`relative size-full origin-left scale-x-(--progress) [--progress:0] ${
+            uiMode === 'retro'
+              ? 'bg-gradient-to-b from-[#5bb0ff] to-[#146ef5]'
+              : 'bg-key shadow-[0_0_8px_color-mix(in_srgb,var(--keyColor)_60%,transparent)]'
+          }`}
+        />
       </div>
     </div>
   );

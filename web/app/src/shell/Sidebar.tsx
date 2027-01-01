@@ -1,4 +1,4 @@
-import { BarChart3, ChevronDown, ListMusic, MessageSquarePlus, Settings, Smartphone, X } from 'lucide-react';
+import { ChevronDown, ListMusic, Pause, Play, Search, Settings, Smartphone, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
@@ -19,11 +19,9 @@ import { hrefFor } from '@/components/music/links';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLocalLibrary } from '@/data/music/localLibrary';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
-import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
-import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
-import { isIosDevice } from '@/lib/platform';
 import { sizedArtwork } from '@/lib/artwork';
+import { getPlatformLabel, isIosDevice, isPhoneBrowser } from '@/lib/platform';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { AccountButton } from './AccountButton';
@@ -35,11 +33,10 @@ interface NavItem {
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
+  { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/new', label: 'New', Icon: NewIcon },
   { to: '/library', label: 'Library', Icon: AllPlaylistsIcon },
-  { to: '/replay', label: 'Replay', Icon: ({ size = 24, className }) => <BarChart3 size={size - 5} className={className} /> },
 ];
 
 const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
@@ -56,52 +53,97 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
   Icon: LIBRARY_ICONS[section],
 }));
 
-// A sidebar row; NavLink sets aria-current on the page's own row.
-const item =
-  'group flex h-9 items-center gap-2 mb-0.5 p-1 rounded-nav type-body-reduced text-primary transition-all duration-200 hover:bg-quinary aria-[current=page]:bg-nav-selected aria-[current=page]:shadow-[inset_3px_0_0_var(--keyColor)]';
-// Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
-const icon = 'inline-grid size-6 flex-none place-items-center text-primary group-aria-[current=page]:text-key';
-const navLabel = 'min-w-0 truncate';
-// "Library", "Playlists" (report §1: 12px/15px 600, secondary, padding 4px 8px).
-const sectionHeader = 'mt-4 px-2 py-1 type-callout-emphasized text-secondary';
-const list = 'flex flex-col';
+const navItem =
+  'group flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] leading-none font-medium text-primary/88 transition-[background-color,color,box-shadow,transform] duration-150 hover:bg-quinary hover:text-primary active:scale-[0.985] aria-[current=page]:font-semibold aria-[current=page]:text-primary';
+const navIcon = 'inline-grid size-5 flex-none place-items-center text-secondary transition-colors group-hover:text-primary group-aria-[current=page]:text-key';
+const navLabel = 'min-w-0 flex-1 truncate';
+const sectionHeader = 'mt-5 mb-1.5 px-2.5 text-[10px] font-bold tracking-[0.12em] text-tertiary uppercase';
+const list = 'flex flex-col gap-0.5';
 
 function SidebarNowPlaying({ onOpen }: { onOpen: () => void }) {
+  const uiMode = useUi((s) => s.uiMode);
+  const isRetro = uiMode === 'retro';
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const isPlaying = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
+  const togglePlay = usePlayer((s) => s.togglePlay);
   if (!nowPlaying) return null;
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => {
         onOpen();
         useUi.getState().setFullScreen(true);
       }}
-      className="mb-2 flex w-full items-center gap-2.5 rounded-[12px] border border-divider/70 bg-quinary/70 p-2 text-left transition-all hover:border-key/40 hover:bg-quaternary active:scale-[0.98] cursor-pointer"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+          useUi.getState().setFullScreen(true);
+        }
+      }}
       title="Open Full-Screen Player"
+      className={`group flex w-full cursor-pointer items-center gap-2.5 p-2 transition-all active:scale-[0.985] ${
+        isRetro
+          ? 'retro-lcd-well rounded-[10px]'
+          : 'rounded-[14px] border border-white/10 bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-white/18 hover:bg-white/[0.08]'
+      }`}
     >
-      <div className="size-8 shrink-0 overflow-hidden rounded-[7px] bg-black/20">
+      <div
+        className={`relative size-10 shrink-0 overflow-hidden bg-black/25 ${
+          isRetro ? 'rounded-[6px] border border-(--retro-bevel)' : 'rounded-[8px] shadow-sm'
+        }`}
+      >
         {nowPlaying.artworkUrl ? (
-          <img src={sizedArtwork(nowPlaying.artworkUrl, 80)} alt="" className="size-full object-cover" />
+          <img
+            src={sizedArtwork(nowPlaying.artworkUrl, 80)}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="size-full object-cover"
+          />
         ) : (
-          <div className="grid size-full place-items-center text-secondary">
-            <LogoMark size={14} />
+          <div className="grid size-full place-items-center text-tertiary">
+            <LogoMark size={16} />
           </div>
         )}
       </div>
+
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[11px] font-semibold text-primary">{nowPlaying.title}</div>
-        <div className="truncate text-[10px] text-secondary">{nowPlaying.artist}</div>
+        <div className="flex items-center gap-1.5">
+          {isPlaying && (
+            <span
+              aria-hidden="true"
+              className={`size-1.5 shrink-0 rounded-full animate-pulse ${
+                isRetro ? 'bg-[#146ef5]' : 'bg-key'
+              }`}
+            />
+          )}
+          <span className="truncate text-[12px] leading-tight font-semibold text-primary">
+            {nowPlaying.title}
+          </span>
+        </div>
+        <div className="mt-0.5 truncate text-[10.5px] leading-tight text-secondary">
+          {nowPlaying.artist}
+        </div>
       </div>
-      {isPlaying && (
-        <span aria-hidden="true" className="flex h-3 shrink-0 items-end gap-[2px] pr-0.5">
-          <span className="w-[2px] rounded-full bg-key animate-pulse" style={{ height: '55%', animationDuration: '680ms' }} />
-          <span className="w-[2px] rounded-full bg-key animate-pulse" style={{ height: '100%', animationDuration: '520ms' }} />
-          <span className="w-[2px] rounded-full bg-key animate-pulse" style={{ height: '70%', animationDuration: '760ms' }} />
-        </span>
-      )}
-    </button>
+
+      <button
+        type="button"
+        aria-label={isPlaying ? 'Pause' : 'Play'}
+        onClick={(e) => {
+          e.stopPropagation();
+          togglePlay();
+        }}
+        className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-transform hover:scale-106 active:scale-90 ${
+          isRetro
+            ? 'border border-[#0c4fb8] bg-gradient-to-b from-[#5bb0ff] to-[#146ef5] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]'
+            : 'bg-white/12 text-white hover:bg-key'
+        }`}
+      >
+        {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" className="translate-x-[0.5px]" />}
+      </button>
+    </div>
   );
 }
 
@@ -110,8 +152,8 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
     <ul className={list}>
       {items.map(({ to, label, Icon }) => (
         <li key={to}>
-          <PrefetchNavLink to={to} className={item} onClick={onNavigate}>
-            <Icon size={24} className={icon} />
+          <PrefetchNavLink to={to} className={navItem} onClick={onNavigate}>
+            <Icon size={20} className={navIcon} />
             <span className={navLabel}>{label}</span>
           </PrefetchNavLink>
         </li>
@@ -120,30 +162,35 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
   );
 }
 
-/** Library and Playlists (report §1): Local Library works everywhere; YouTube Artists/Albums/Playlists appear signed in. */
 function LibraryNav({ signedIn, onNavigate }: { signedIn: boolean; onNavigate: () => void }) {
   const playlists = useLibraryPlaylists();
   const localPlaylists = useLocalLibrary((s) => s.playlists);
   const quickItems = signedIn
     ? LIBRARY
     : LIBRARY.filter((entry) => entry.to === '/library/recent' || entry.to === '/library/songs');
+
   return (
     <>
-      <h2 className={sectionHeader}>Library</h2>
+      <h2 className={sectionHeader}>Collection</h2>
       <NavList items={quickItems} onNavigate={onNavigate} />
+
       <h2 className={sectionHeader}>Playlists</h2>
       <ul className={list}>
         <li>
-          <PrefetchNavLink to="/library/playlists" className={item} onClick={onNavigate}>
-            <AllPlaylistsIcon size={24} className={icon} />
+          <PrefetchNavLink to="/library/playlists" className={navItem} onClick={onNavigate}>
+            <AllPlaylistsIcon size={20} className={navIcon} />
             <span className={navLabel}>{LIBRARY_SECTIONS.playlists.title}</span>
           </PrefetchNavLink>
         </li>
         {localPlaylists.map((playlist) => (
           <li key={playlist.id}>
-            <PrefetchNavLink to={`/library?playlist=${encodeURIComponent(playlist.id)}`} className={item} onClick={onNavigate}>
-              <span className={icon}>
-                <ListMusic size={17} strokeWidth={1.8} />
+            <PrefetchNavLink
+              to={`/library?playlist=${encodeURIComponent(playlist.id)}`}
+              className={navItem}
+              onClick={onNavigate}
+            >
+              <span className={navIcon}>
+                <ListMusic size={16} strokeWidth={1.9} />
               </span>
               <span className={navLabel}>{playlist.title}</span>
             </PrefetchNavLink>
@@ -152,9 +199,9 @@ function LibraryNav({ signedIn, onNavigate }: { signedIn: boolean; onNavigate: (
         {signedIn &&
           playlists.data?.map((playlist) => (
             <li key={playlist.id}>
-              <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onClick={onNavigate}>
-                <span className={icon}>
-                  <ListMusic size={17} strokeWidth={1.8} />
+              <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={navItem} onClick={onNavigate}>
+                <span className={navIcon}>
+                  <ListMusic size={16} strokeWidth={1.9} />
                 </span>
                 <span className={navLabel}>{playlist.title}</span>
               </PrefetchNavLink>
@@ -165,44 +212,19 @@ function LibraryNav({ signedIn, onNavigate }: { signedIn: boolean; onNavigate: (
   );
 }
 
-/** Spotify's playlists, once the extension can read them as the user (prompt §7.1). */
-function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
-  const playlists = useSpotifyPlaylists();
-  return (
-    <>
-      <h2 className={sectionHeader}>Spotify</h2>
-      <ul className={list}>
-        <li>
-          <PrefetchNavLink to="/spotify" end className={item} onClick={onNavigate}>
-            <AllPlaylistsIcon size={24} className={icon} />
-            <span className={navLabel}>All Spotify Playlists</span>
-          </PrefetchNavLink>
-        </li>
-        {playlists.data?.map((playlist) => (
-          <li key={playlist.id}>
-            <PrefetchNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} className={item} onClick={onNavigate}>
-              <span className={icon}>
-                <ListMusic size={17} strokeWidth={1.8} />
-              </span>
-              <span className={navLabel}>{playlist.name}</span>
-            </PrefetchNavLink>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 const ios = isIosDevice();
+const mobile = isPhoneBrowser();
+const platformLabel = getPlatformLabel();
 
-/** The left glass sidebar (report §1); acts as a slide-in drawer below 768px. */
+/** Dual-edition left navigation sidebar (slide-in drawer below 768px). */
 export function Sidebar() {
   const drawerOpen = useUi((s) => s.drawerOpen);
   const setDrawerOpen = useUi((s) => s.setDrawerOpen);
+  const uiMode = useUi((s) => s.uiMode);
+  const isRetro = uiMode === 'retro';
   const update = useExtensionUpdate();
   const [moreOpen, setMoreOpen] = useState(false);
   const signedIn = useSignedIn();
-  const spotifySignedIn = useSpotifySignedIn();
   const close = () => setDrawerOpen(false);
   const touchStartX = useRef<number | null>(null);
 
@@ -217,7 +239,6 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Below 768px (iPhone & iPad Split View) the sidebar is a drawer opened from the top bar's menu button. */}
       <nav
         id="main-nav-drawer"
         className="absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-[calc(var(--web-navigation-width)+var(--safe-left))] flex-col pt-(--safe-top) glass-material max-md:w-[min(300px,82vw)] max-md:-translate-x-full max-md:shadow-glass max-md:transition-transform max-md:duration-(--duration-panel) max-md:ease-panel max-md:data-[open=true]:translate-none"
@@ -233,108 +254,179 @@ export function Sidebar() {
           if (dx < -56) close();
         }}
       >
+        {/* Brand Header */}
         <div
-          className="mt-2 flex h-18 items-center justify-between pr-3 pl-5 [@media(orientation:landscape)_and_(max-height:540px)]:mt-0.5 [@media(orientation:landscape)_and_(max-height:540px)]:h-12"
-          style={{ paddingLeft: 'max(20px, var(--safe-left))' }}
+          className="flex h-[68px] shrink-0 items-center justify-between pr-3.5 [@media(orientation:landscape)_and_(max-height:580px)]:h-12"
+          style={{ paddingLeft: 'max(16px, var(--safe-left))' }}
         >
-          <PrefetchLink to="/home" className="inline-flex items-center gap-2 rounded-[6px] pl-1" aria-label="ISO pod, Home" onClick={close}>
-            {/* White on dark, as Apple's own wordmark; it follows the label colour so it stays visible in light. */}
-            <LogoMark size={22} className="text-primary" />
+          <PrefetchLink
+            to="/home"
+            className="group inline-flex min-w-0 items-center gap-2.5 rounded-[10px] py-1 pr-2 transition-opacity hover:opacity-90"
+            aria-label="ISO pod, Home"
+            onClick={close}
+          >
+            <span
+              className={`grid size-8.5 shrink-0 place-items-center ${
+                isRetro
+                  ? 'retro-hw-btn rounded-[9px]'
+                  : 'rounded-[10px] border border-white/14 bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+              }`}
+            >
+              <LogoMark size={20} className="text-primary" />
+            </span>
             <span className="flex min-w-0 flex-col leading-none">
-              <span className="type-[700_19px/22px] tracking-[-0.01em]">ISO pod</span>
-              <span className="whitespace-nowrap text-[9.5px] font-medium tracking-[0.06em] text-tertiary uppercase">Pure Sound • Pocket Hi-Fi</span>
+              <span className="text-[17px] leading-[19px] font-bold tracking-[-0.025em] text-primary">
+                ISO pod
+              </span>
+              <span className="mt-0.5 truncate text-[9.5px] font-semibold tracking-[0.11em] text-tertiary uppercase">
+                Pocket Hi-Fi
+              </span>
             </span>
           </PrefetchLink>
+
           <button
-            className="hidden size-11 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary max-md:grid"
+            type="button"
+            className="hidden size-10 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary max-md:grid"
             aria-label="Close menu"
             onClick={close}
           >
-            <X size={20} strokeWidth={2} />
+            <X size={19} strokeWidth={2} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto pr-3 pl-5 [scrollbar-width:none]" style={{ paddingLeft: 'max(20px, var(--safe-left))' }}>
+
+        {/* Scrollable nav region */}
+        <div
+          className="min-h-0 flex-1 overflow-y-auto pr-3.5 [scrollbar-width:none]"
+          style={{ paddingLeft: 'max(16px, var(--safe-left))' }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              useUi.getState().setCommandPaletteOpen(true);
+            }}
+            className={`mb-3 flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 px-2.5 text-[12px] font-medium transition-colors max-md:hidden ${
+              isRetro
+                ? 'retro-lcd-well rounded-[8px] text-secondary hover:text-primary'
+                : 'rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-secondary hover:border-white/15 hover:bg-white/[0.08] hover:text-primary'
+            }`}
+            title="Open Quick Command Palette (Ctrl+K)"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search size={13} aria-hidden className="shrink-0 opacity-75" />
+              <span>Quick jump…</span>
+            </span>
+            <kbd
+              className={`rounded-[5px] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
+                isRetro
+                  ? 'border border-(--retro-bevel)/70 bg-white/55 text-secondary'
+                  : 'bg-white/[0.08] text-tertiary'
+              }`}
+            >
+              Ctrl K
+            </kbd>
+          </button>
+
           <NavList items={PRIMARY} onNavigate={close} />
           <LibraryNav signedIn={signedIn} onNavigate={close} />
-          {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
+
+        {/* Bottom Dock */}
         <div
-          className="flex flex-col gap-2 pt-3 pr-3 pb-[max(20px,var(--safe-bottom))] pl-5 [@media(orientation:landscape)_and_(max-height:540px)]:gap-1 [@media(orientation:landscape)_and_(max-height:540px)]:pt-1.5 [@media(orientation:landscape)_and_(max-height:540px)]:pb-[max(10px,var(--safe-bottom))]"
-          style={{ paddingLeft: 'max(20px, var(--safe-left))' }}
+          className={`flex shrink-0 flex-col gap-2 border-t pt-2.5 pr-3.5 pb-[max(14px,var(--safe-bottom))] [@media(orientation:landscape)_and_(max-height:580px)]:gap-1.5 [@media(orientation:landscape)_and_(max-height:580px)]:pt-2 [@media(orientation:landscape)_and_(max-height:580px)]:pb-[max(10px,var(--safe-bottom))] ${
+            isRetro ? 'border-(--retro-bevel)/60' : 'border-white/[0.07]'
+          }`}
+          style={{ paddingLeft: 'max(16px, var(--safe-left))' }}
         >
           <div>
             <button
               type="button"
-              className={item}
+              className={`${navItem} h-8 text-[12.5px]`}
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((open) => !open)}
             >
-              <span className={icon}>
+              <span className={navIcon}>
                 <ChevronDown
-                  size={17}
+                  size={16}
                   className={`transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`}
                 />
               </span>
               <span className={navLabel}>Account &amp; More</span>
               {update.state === 'available' && (
-                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
-                  Update
-                </span>
+                <span className="size-2 shrink-0 rounded-full bg-key" title={`Version ${update.latest.version} is available`} />
               )}
             </button>
 
             {moreOpen && (
-              <div className="mt-1.5 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-1.5">
-                {ios ? (
-                  <PrefetchNavLink to="/settings" className={item} onClick={close}>
-                    <span className={icon}>
-                      <Smartphone size={18} />
+              <div
+                className={`mt-1.5 flex flex-col gap-1 p-1.5 ${
+                  isRetro
+                    ? 'retro-lcd-well rounded-[10px]'
+                    : 'rounded-[12px] border border-white/10 bg-white/[0.035]'
+                }`}
+              >
+                {ios || mobile ? (
+                  <PrefetchNavLink to="/settings" className={navItem} onClick={close}>
+                    <span className={navIcon}>
+                      <Smartphone size={16} />
                     </span>
-                    <span className={navLabel}>iOS Setup &amp; Proxy</span>
+                    <span className={navLabel}>{ios ? 'iOS Setup & Proxy' : 'Mobile Setup & Proxy'}</span>
                   </PrefetchNavLink>
                 ) : (
-                  <PrefetchNavLink to="/extension" className={item} onClick={close}>
-                    {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
-                    <span className={icon}>
-                      <MdOutlineExtension size={18} />
+                  <PrefetchNavLink to="/extension" className={navItem} onClick={close}>
+                    <span className={navIcon}>
+                      <MdOutlineExtension size={17} />
                     </span>
                     <span className={navLabel}>ISO pod Extension</span>
                     {update.state === 'available' && (
-                      <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
+                      <span
+                        className="ml-auto rounded-full bg-key px-1.5 py-0.5 text-[9.5px] font-bold text-white"
+                        title={`Version ${update.latest.version} is available`}
+                      >
                         Update
                       </span>
                     )}
                   </PrefetchNavLink>
                 )}
-                <button
-                  type="button"
-                  className={item}
-                  onClick={() => {
-                    close();
-                    useUi.getState().setBugReportOpen(true);
-                  }}
-                >
-                  <span className={icon}>
-                    <MessageSquarePlus size={17} />
-                  </span>
-                  <span className={navLabel}>Feedback &amp; Suggestions</span>
-                </button>
                 <div className="px-1 pt-0.5">
                   <AccountButton />
                 </div>
               </div>
             )}
           </div>
+
           <SidebarNowPlaying onOpen={close} />
-          <div className="flex items-center justify-between">
-            <span className="ps-1 type-callout text-secondary">{ios ? 'ISO pod iOS' : 'ISO pod Web'}</span>
-            <PrefetchNavLink to="/settings" className="grid size-8 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary" aria-label="Settings" title="Settings" onClick={close}>
-              <Settings size={17} strokeWidth={1.9} />
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span
+              className={`truncate rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-[0.04em] ${
+                isRetro
+                  ? 'border border-(--retro-bevel)/70 bg-black/[0.06] text-secondary'
+                  : 'bg-white/[0.05] text-tertiary'
+              }`}
+            >
+              {platformLabel}
+            </span>
+            <PrefetchNavLink
+              to="/settings"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
+              aria-label="Settings"
+              title="Settings"
+              onClick={close}
+            >
+              <Settings size={15} strokeWidth={1.9} />
+              <span>Settings</span>
             </PrefetchNavLink>
           </div>
         </div>
       </nav>
-      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-scrim max-md:block" onClick={close} aria-hidden="true" />}
+      {drawerOpen && (
+        <div
+          className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-scrim max-md:block"
+          onClick={close}
+          aria-hidden="true"
+        />
+      )}
     </>
   );
 }

@@ -30,7 +30,7 @@ export default function NewPage() {
     <div className="animate-fade-in">
       <PageHeader title="New" />
       <div
-        className="mx-(--body-gutter) mb-5 rounded-[14px] border border-divider/70 px-4 py-3 backdrop-blur-md"
+        className="mx-(--body-gutter) mt-3 mb-5 rounded-card-sm border border-divider/70 px-4 py-3 backdrop-blur-md"
         style={{
           background: 'linear-gradient(120deg, color-mix(in srgb, var(--keyColor) 14%, transparent), transparent 65%)',
         }}

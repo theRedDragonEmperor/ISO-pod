@@ -2,7 +2,7 @@
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StartupScreen } from '@/components/StartupScreen';
 import { ThemeModal } from '@/components/ThemeModal';
 import { UiRestartDialog } from '@/components/UiRestartDialog';
@@ -15,11 +15,20 @@ import { MobilePlayerBar } from '@/shell/MobilePlayerBar';
 import { PlayerBar } from '@/shell/PlayerBar';
 import { useEqualizer } from '@/state/equalizer';
 import { usePlayer } from '@/state/player';
-import { APP_UI_MODES, PLAYER_STYLES, useUi, type AppUiMode, type PlayerStyle } from '@/state/ui';
+import { APP_UI_MODES, useUi, type AppUiMode } from '@/state/ui';
 
 describe('UI themes & components', () => {
   let container: HTMLDivElement;
   let root: Root;
+
+  beforeAll(() => {
+    // Keep stub active for the entire suite so delayed Lcd lyric lookups never hit the network.
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('[]', { status: 200 }))));
+  });
+
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -36,18 +45,14 @@ describe('UI themes & components', () => {
     vi.restoreAllMocks();
   });
 
-  it('exposes all 6 named UI styles', () => {
+  it('exposes the 2 finalized UI styles (Glassmorphism and Retro iPod)', () => {
     expect(APP_UI_MODES.map((m) => [m.id, m.label])).toEqual([
       ['primary', 'Glassmorphism'],
-      ['secondary', 'Neo-Brutalism'],
-      ['editorial', 'Editorial Magazine'],
-      ['bento', 'Bento Grids'],
       ['retro', 'Retro iPod'],
-      ['anime', 'Anime Studio'],
     ]);
   });
 
-  it.each<AppUiMode>(['primary', 'secondary', 'editorial', 'bento', 'retro', 'anime'])(
+  it.each<AppUiMode>(['primary', 'retro'])(
     'renders StartupScreen cleanly for %s UI mode',
     (mode) => {
       act(() => {
@@ -66,7 +71,7 @@ describe('UI themes & components', () => {
     });
 
     act(() => {
-      useUi.setState({ uiMode: 'primary', pendingUiMode: 'editorial' });
+      useUi.setState({ uiMode: 'primary', pendingUiMode: 'retro' });
       root.render(
         <>
           <ThemeModal open={true} onClose={() => {}} />
@@ -75,15 +80,15 @@ describe('UI themes & components', () => {
       );
     });
 
-    expect(document.body.textContent).toContain('Editorial Magazine');
+    expect(document.body.textContent).toContain('Retro iPod');
     expect(document.body.textContent).toContain('Switch App UI');
 
     act(() => {
       useUi.getState().confirmUiModeSwitchAndRestart();
     });
 
-    expect(localStorage.getItem('isopod:ui-mode')).toBe('editorial');
-    expect(document.documentElement.dataset.uiMode).toBe('editorial');
+    expect(localStorage.getItem('isopod:ui-mode')).toBe('retro');
+    expect(document.documentElement.dataset.uiMode).toBe('retro');
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -120,9 +125,9 @@ describe('UI themes & components', () => {
     expect(document.body.textContent).toContain('Sleep Timer');
   });
 
-  it.each<PlayerStyle>(PLAYER_STYLES.map((s) => s.id))(
-    'renders PlayerBar, MobilePlayerBar, and MiniPlayer cleanly for %s style',
-    (style) => {
+  it.each<AppUiMode>(['primary', 'retro'])(
+    'renders PlayerBar, MobilePlayerBar, and MiniPlayer cleanly in %s mode',
+    (mode) => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }));
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       act(() => {
@@ -138,7 +143,7 @@ describe('UI themes & components', () => {
           },
           status: 'paused',
         });
-        useUi.setState({ playerStyle: style, miniPlayerOpen: true });
+        useUi.setState({ uiMode: mode, miniPlayerOpen: true });
         root.render(
           <MemoryRouter>
             <QueryClientProvider client={qc}>
@@ -149,8 +154,7 @@ describe('UI themes & components', () => {
           </MemoryRouter>,
         );
       });
-      const styled = container.querySelectorAll(`[data-player-style="${style}"]`);
-      expect(styled.length).toBe(3);
+      expect(container.querySelector('[data-mini-player]')).not.toBeNull();
       expect(container.textContent).toContain('Test Song');
       qc.clear();
     },

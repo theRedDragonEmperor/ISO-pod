@@ -10,6 +10,7 @@ import {
   resolveFullLengthYouTubeMatch,
 } from '@/data/sources/externalSources';
 import { useAddons } from '@/data/sources/addonsStore';
+import { getCachedAudioObjectUrl } from '@/data/music/offlineCache';
 import { getBridge } from '@/extension/bridge';
 import { getProxyUrl, proxiedUrl } from '@/lib/iosProxy';
 import { isIosDevice } from '@/lib/platform';
@@ -114,10 +115,24 @@ export class YouTubeEngine {
   private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
   /** The response the playing track streams from, when it has direct URLs; the video picture comes from it too. */
   private direct: ResolvedPlayer | null = null;
+  private offlineObjectUrl: string | null = null;
+  private cacheableAudioUrl: string | null = null;
   private preferredCodecs: string[];
 
   /** Raised when a track can't be played at all, after every fallback. */
   onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
+
+  /** Active direct HTTP/HTTPS audio URL suitable for saving into the Offline Cache Manager. */
+  getCacheableAudioUrl(): string | null {
+    return this.cacheableAudioUrl;
+  }
+
+  private revokeOfflineObjectUrl(): void {
+    if (this.offlineObjectUrl) {
+      URL.revokeObjectURL(this.offlineObjectUrl);
+      this.offlineObjectUrl = null;
+    }
+  }
   /** Raised when the engine moved a track to another client mid-playback. */
   onRecovered: (track: LoadedTrack) => void = () => {};
 
@@ -189,9 +204,22 @@ export class YouTubeEngine {
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
+    this.cacheableAudioUrl = null;
+    this.revokeOfflineObjectUrl();
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      const cachedObjectUrl = await getCachedAudioObjectUrl(videoId);
+      if (cachedObjectUrl) {
+        if (generation !== this.generation) {
+          URL.revokeObjectURL(cachedObjectUrl);
+          throw new SupersededError();
+        }
+        const track = await this.startOfflineStream(videoId, cachedObjectUrl, startSec, autoplay, generation, hint);
+        trackLog.i(`playing offline cache after ${Math.round(performance.now() - started)}ms`, videoId);
+        return track;
+      }
+
       const { addons, quality, losslessOutput, builtinLossless } = useAddons.getState();
       const enabledAddons = addons.filter((a) => a.enabled);
       if (enabledAddons.length > 0 && hint?.title) {
@@ -699,6 +727,7 @@ export class YouTubeEngine {
       await this.firstAudio(generation);
     } else {
       await this.player?.unload();
+      this.cacheableAudioUrl = /^https?:\/\//i.test(resolved.value) ? resolved.value : null;
       this.audio.src = resolved.value;
       this.audio.load();
       if (startSec > 0) {
@@ -794,6 +823,7 @@ export class YouTubeEngine {
     this.checkCurrent(generation);
 
     const finalUrl = !getBridge() && getProxyUrl() ? proxiedUrl(streamUrlObj.toString()) : streamUrlObj.toString();
+    this.cacheableAudioUrl = /^https?:\/\//i.test(finalUrl) ? finalUrl : null;
     this.audio.src = finalUrl;
     this.audio.load();
 
@@ -1039,10 +1069,78 @@ export class YouTubeEngine {
       });
   }
 
+  private async startOfflineStream(
+    videoId: string,
+    objectUrl: string,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+    hint?: TrackLoadHint,
+  ): Promise<LoadedTrack> {
+    this.iframeAdapter?.dispose();
+    this.iframeAdapter = null;
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.direct = null;
+    this.current = null;
+    await this.player?.unload();
+    this.offlineObjectUrl = objectUrl;
+    this.audio.src = objectUrl;
+    this.audio.load();
+
+    if (startSec > 0) {
+      await new Promise<void>((resolve) => {
+        if (this.audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+          this.audio.currentTime = startSec;
+          resolve();
+          return;
+        }
+        this.audio.addEventListener(
+          'loadedmetadata',
+          () => {
+            this.audio.currentTime = startSec;
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      this.checkCurrent(generation);
+    }
+
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+
+    return {
+      videoId,
+      title: hint?.title || 'Saved track',
+      author: hint?.artist || '',
+      durationSec: hint?.durationSec || (Number.isFinite(this.audio.duration) ? Math.round(this.audio.duration) : 0),
+      thumbnails: [],
+      client: 'OFFLINE',
+      format: 'Offline cache',
+      stream: {
+        codec: 'Cached',
+        itag: null,
+        bitrateKbps: null,
+        sampleRateHz: null,
+        channels: null,
+        mode: 'direct',
+      },
+      loudnessDb: null,
+    };
+  }
+
   async stop(): Promise<void> {
     this.generation++;
     this.current = null;
     this.direct = null;
+    this.cacheableAudioUrl = null;
     this.iframeAdapter?.dispose();
     this.iframeAdapter = null;
     await this.player?.unload();
@@ -1053,6 +1151,7 @@ export class YouTubeEngine {
       this.audio.removeAttribute('src');
       this.audio.load();
     }
+    this.revokeOfflineObjectUrl();
   }
 }
 

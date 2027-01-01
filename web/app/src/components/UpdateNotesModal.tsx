@@ -171,7 +171,7 @@ export function UpdateNotesModal() {
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
                 restartOnConfirm
                   ? 'border-accent bg-accent'
-                  : 'border-white/15 bg-white/10'
+                  : 'border-divider bg-quaternary'
               }`}
             >
               <span
@@ -188,7 +188,7 @@ export function UpdateNotesModal() {
             type="button"
             onClick={deferForLater}
             disabled={restarting}
-            className="rounded-full border border-white/12 bg-white/6 px-4 py-2 text-xs font-medium text-secondary transition hover:bg-white/12 hover:text-primary disabled:opacity-40"
+            className="rounded-full border border-divider bg-quinary px-4 py-2 text-xs font-medium text-secondary transition hover:bg-quaternary hover:text-primary disabled:opacity-40"
           >
             Later
           </button>
@@ -206,7 +206,7 @@ export function UpdateNotesModal() {
             <button
               type="button"
               onClick={deferForLater}
-              className="rounded-full border border-white/15 bg-white/10 px-5 py-2 text-xs font-semibold text-primary transition hover:bg-white/15"
+              className="rounded-full border border-divider bg-quinary px-5 py-2 text-xs font-semibold text-primary transition hover:bg-quaternary"
             >
               Remind Me Next Launch
             </button>

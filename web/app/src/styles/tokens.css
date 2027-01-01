@@ -49,7 +49,7 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
-/* Responsive layout tokens across small phones, tablets, and ultrawide screens. */
+/* Responsive layout tokens across small phones, tablets, landscape, and ultrawide screens. */
 @media (max-width: 359px) {
   :root {
     --body-gutter: 12px;
@@ -58,27 +58,29 @@
   }
 }
 
-@media (min-width: 360px) and (max-width: 420px) {
+@media (min-width: 360px) and (max-width: 483px) {
   :root {
-    --body-gutter: 16px;
+    --body-gutter: 14px;
   }
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
   :root {
+    --body-gutter: 20px;
     --web-navigation-width: 220px;
   }
 }
 
 @media (min-width: 1600px) {
   :root {
-    --body-gutter: clamp(28px, 2.5vw, 56px);
+    --body-gutter: clamp(28px, 2.5vw, 52px);
     --side-panel-width: clamp(320px, 20vw, 400px);
   }
 }
 
-@media (orientation: landscape) and (max-height: 540px) {
+@media (orientation: landscape) and (max-height: 580px) {
   :root {
+    --body-gutter: 16px;
     --player-pill-height: 48px;
     --player-bottom-offset: 10px;
     --mobile-top-bar-height: 44px;
@@ -638,17 +640,6 @@
     --systemStandardThickMaterialSover: #050505f0 !important;
     --systemHeaderMaterialSover: #000000f5 !important;
   }
-}
-
-/* ---- Glassmorphism Customization Levels ---- */
-:root[data-glass='frosted'] {
-  --glassMaterialBackdropFilter: saturate(240%) blur(48px) !important;
-}
-:root[data-glass='subtle'] {
-  --glassMaterialBackdropFilter: saturate(140%) blur(12px) !important;
-}
-:root[data-glass='none'] {
-  --glassMaterialBackdropFilter: none !important;
 }
 
 /* ---- Additional iOS Accent Color Presets (Pink, Blue, Orange, Mint) ---- */

@@ -20,9 +20,12 @@ const SHORTCUT_GROUPS = [
       { keys: ['F'], label: 'Toggle Full-Screen Player' },
       { keys: ['P'], label: 'Toggle Mini Player' },
       { keys: ['S'], label: 'Share Song & Lyrics Card' },
+      { keys: ['Shift', 'S'], label: 'Toggle Shuffle' },
+      { keys: ['Ctrl / ⌘', 'K'], label: 'Quick Command Palette' },
+      { keys: ['Ctrl / ⌘', 'F'], label: 'Focus Search' },
       { keys: ['/'], label: 'Focus Search' },
       { keys: ['?'], label: 'Show / Hide Shortcuts' },
-      { keys: ['Esc'], label: 'Close Active Modal / Panel' },
+      { keys: ['Esc'], label: 'Close Active Modal / Drawer / Panel' },
     ],
   },
 ] as const;
@@ -40,7 +43,7 @@ export function KeyboardShortcutsModal({ open, onClose }: { open: boolean; onClo
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-material flex max-h-[calc(100dvh-24px)] w-full max-w-lg flex-col overflow-hidden rounded-[20px] border border-white/15 shadow-glass">
+      <div className="glass-material flex max-h-[calc(100dvh-24px)] w-full max-w-lg flex-col overflow-hidden rounded-[20px] border border-divider shadow-glass">
         <div className="flex items-center justify-between border-b border-divider px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-[10px] bg-key-bg text-white">

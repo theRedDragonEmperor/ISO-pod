@@ -9,7 +9,7 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_REPO = 'Rohanjm911/ISO-pod';
+const DEFAULT_REPO = 'theRedDragonEmperor/ISO-pod';
 const DEFAULT_BRANCH = 'main';
 const TARGET_FILE = 'feedback-and-suggestions.md';
 const RATE_WINDOW_MS = 10 * 60_000;

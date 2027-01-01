@@ -1,39 +1,62 @@
 import { Check, Monitor, Moon, Palette, Sun, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  THEME_PRESETS,
-  useThemeSettings,
-  type ColorSchemeMode,
-  type GlassmorphismLevel,
-} from '@/lib/theme';
-import { APP_UI_MODES, BRUTAL_PALETTES, PLAYER_STYLES, useUi } from '@/state/ui';
+import { useThemeSettings, type ColorSchemeMode } from '@/lib/theme';
+import { APP_UI_MODES, useUi, type AppUiMode } from '@/state/ui';
 
 interface ThemeModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-export function ThemeModal({ open, onClose }: ThemeModalProps) {
-  const {
-    scheme,
-    amoled,
-    glass,
-    systemDark,
-    setColorScheme,
-    setAmoledBlack,
-    setGlassmorphism,
-  } = useThemeSettings();
+function ModePreview({ id }: { id: AppUiMode }) {
+  if (id === 'retro') {
+    return (
+      <div
+        className="mb-2 flex h-14 flex-col justify-between overflow-hidden rounded-md border border-[#8e96a6] p-1.5"
+        style={{ background: 'linear-gradient(180deg, #f4f6fa, #c8ceda)' }}
+        aria-hidden="true"
+      >
+        <div
+          className="flex h-6 items-center justify-between rounded-[4px] border border-[#8e96a6] px-1.5 text-[8px] font-bold text-[#101622]"
+          style={{ background: 'linear-gradient(180deg, #edf4fb, #d9e6f3)', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.18)' }}
+        >
+          <span>LCD</span>
+          <span className="h-1.5 w-8 rounded-pill bg-[#146ef5]" />
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          <span className="size-3.5 rounded-full border border-[#8e96a6] bg-white/80" />
+          <span className="h-3.5 w-7 rounded-pill border border-[#0c4fb8] bg-gradient-to-b from-[#5bb0ff] to-[#146ef5]" />
+          <span className="size-3.5 rounded-full border border-[#8e96a6] bg-white/80" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="relative mb-2 flex h-14 flex-col justify-between overflow-hidden rounded-lg border border-white/20 p-1.5"
+      style={{
+        background:
+          'radial-gradient(circle at 20% 20%, rgba(250,36,60,0.45), transparent 55%), radial-gradient(circle at 85% 80%, rgba(124,58,237,0.4), transparent 55%), #121218',
+      }}
+      aria-hidden="true"
+    >
+      <div className="flex items-center justify-between rounded-[6px] border border-white/20 bg-white/10 px-1.5 py-1 backdrop-blur-md">
+        <span className="size-3 rounded-[3px] bg-white/40" />
+        <span className="h-1 w-10 rounded-pill bg-white/45" />
+      </div>
+      <div className="mx-auto flex h-3.5 w-4/5 items-center justify-between rounded-pill border border-white/20 bg-white/12 px-2">
+        <span className="h-1 w-6 rounded-pill bg-[#fa243c]" />
+        <span className="size-2 rounded-full bg-white/80" />
+      </div>
+    </div>
+  );
+}
 
-  const playerStyle = useUi((s) => s.playerStyle);
-  const setPlayerStyle = useUi((s) => s.setPlayerStyle);
+export function ThemeModal({ open, onClose }: ThemeModalProps) {
+  const { scheme, amoled, setColorScheme, setAmoledBlack } = useThemeSettings();
   const uiMode = useUi((s) => s.uiMode);
   const requestUiModeSwitch = useUi((s) => s.requestUiModeSwitch);
-  const brutalPalette = useUi((s) => s.brutalPalette);
-  const customBrutalPrimary = useUi((s) => s.customBrutalPrimary);
-  const customBrutalSecondary = useUi((s) => s.customBrutalSecondary);
-  const setBrutalPalette = useUi((s) => s.setBrutalPalette);
-  const setCustomBrutalColors = useUi((s) => s.setCustomBrutalColors);
   const activeModeMeta = APP_UI_MODES.find((m) => m.id === uiMode) ?? APP_UI_MODES[0]!;
   const ambientGlowIntensity = useUi((s) => s.ambientGlowIntensity);
   const ambientGlowBlur = useUi((s) => s.ambientGlowBlur);
@@ -57,20 +80,13 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
     { id: 'dark', label: 'Dark', Icon: Moon },
   ];
 
-  const glassOptions: { id: GlassmorphismLevel; label: string; desc: string }[] = [
-    { id: 'default', label: 'Apple Glass', desc: 'Standard 32px blur' },
-    { id: 'frosted', label: 'Ultra Frosted', desc: 'Deep 48px blur & saturation' },
-    { id: 'subtle', label: 'Subtle Glass', desc: 'Light 12px blur' },
-    { id: 'none', label: 'Solid / Flat', desc: 'No blur (OLED crisp)' },
-  ];
-
   return createPortal(
     <div
       className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim p-3 pb-[max(12px,var(--safe-bottom))] backdrop-blur-md sm:p-4"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
-        className="flex max-h-[min(740px,calc(100dvh-24px))] w-[min(520px,100%)] animate-spring-popup flex-col rounded-[20px] border border-white/12 bg-page/90 shadow-glass backdrop-blur-2xl overflow-hidden"
+        className="flex max-h-[min(740px,calc(100dvh-24px))] w-[min(520px,100%)] animate-spring-popup flex-col overflow-hidden rounded-2xl border border-divider bg-page/92 shadow-glass backdrop-blur-2xl"
         role="dialog"
         aria-modal="true"
         aria-label="Theme Customizer"
@@ -82,11 +98,14 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
             </div>
             <div>
               <h2 className="type-title-2-emphasized text-primary">Themes &amp; Styling</h2>
-              <p className="type-caption-2 text-tertiary">Custom accents, AMOLED black &amp; glassmorphism</p>
+              <p className="type-caption-2 text-tertiary">
+                {activeModeMeta.label} • {activeModeMeta.schemeName}
+              </p>
             </div>
           </div>
           <button
-            className="grid size-[30px] place-items-center rounded-full bg-quinary text-secondary hover:text-primary active:scale-95 transition-all cursor-pointer"
+            type="button"
+            className="grid size-[30px] cursor-pointer place-items-center rounded-full bg-quinary text-secondary hover:text-primary active:scale-95 transition-all"
             aria-label="Close"
             onClick={onClose}
           >
@@ -94,31 +113,33 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
           </button>
         </header>
 
-        <div className="overflow-y-auto px-5 py-4 flex flex-col gap-5">
-          {/* Player Bar Style Selector (Top for immediate visibility) */}
+        <div className="flex flex-col gap-5 overflow-y-auto px-5 py-4">
+          {/* Finalized 2-UI Visual Switcher */}
           <div>
-            <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold block mb-2">
-              Player Bar Style
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {PLAYER_STYLES.map((opt) => {
-                const isSelected = playerStyle === opt.id;
+            <div className="mb-2 flex items-center justify-between">
+              <span className="type-caption-2 font-semibold tracking-wider text-tertiary uppercase">
+                App UI Style (2 Editions)
+              </span>
+              <span className="type-caption-2 text-tertiary">Restart required</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {APP_UI_MODES.map((opt) => {
+                const isSelected = uiMode === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setPlayerStyle(opt.id)}
-                    className={`flex flex-col text-left rounded-[10px] p-2.5 border transition-all ${
-                      isSelected
-                        ? 'border-key bg-quaternary text-primary'
-                        : 'border-divider bg-quinary/60 text-secondary hover:text-primary hover:bg-quaternary'
+                    onClick={() => requestUiModeSwitch(opt.id)}
+                    className={`flex cursor-pointer flex-col items-stretch rounded-xl border p-2.5 text-left transition-all ${
+                      isSelected ? 'border-key bg-key/10 ring-1 ring-key/40' : 'border-divider bg-quinary/60 hover:bg-quaternary'
                     }`}
                   >
-                    <span className="type-callout-medium text-primary flex items-center justify-between">
-                      {opt.label}
+                    <ModePreview id={opt.id} />
+                    <span className="flex items-center justify-between type-callout-medium text-primary">
+                      <span>{opt.label}</span>
                       {isSelected && <Check size={14} className="text-key" />}
                     </span>
-                    <span className="type-caption-2 text-tertiary mt-0.5">{opt.desc}</span>
+                    <span className="mt-0.5 type-caption-2 text-tertiary">{opt.description}</span>
                   </button>
                 );
               })}
@@ -127,10 +148,10 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
 
           {/* Theme Mode Toggle (System/Light/Dark) */}
           <div>
-            <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold block mb-2">
+            <span className="mb-2 block type-caption-2 font-semibold tracking-wider text-tertiary uppercase">
               Appearance Mode
             </span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-[12px] bg-quaternary p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-control bg-quaternary p-1">
               {schemeOptions.map(({ id, label, Icon }) => {
                 const active = scheme === id;
                 return (
@@ -138,7 +159,7 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
                     key={id}
                     type="button"
                     onClick={() => setColorScheme(id)}
-                    className={`flex items-center justify-center gap-2 rounded-[8px] py-2 type-callout-medium transition-all ${
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-md py-2 type-callout-medium transition-all ${
                       active ? 'bg-key text-white shadow-sm' : 'text-secondary hover:text-primary'
                     }`}
                   >
@@ -151,16 +172,16 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
           </div>
 
           {/* Pure AMOLED Black Mode Switch */}
-          <div className="rounded-[14px] bg-quinary/80 p-3.5 border border-divider">
-            <label className="flex items-center justify-between cursor-pointer">
+          <div className="rounded-xl border border-divider bg-quinary/80 p-3.5">
+            <label className="flex cursor-pointer items-center justify-between">
               <div className="flex flex-col">
                 <div className="flex items-center gap-1.5">
                   <span className="type-callout-medium text-primary">Pure AMOLED Pitch Black</span>
-                  <span className="rounded bg-black px-1.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
+                  <span className="rounded-sm border border-white/20 bg-black px-1.5 py-0.5 text-[10px] font-bold text-white">
                     OLED 0%
                   </span>
                 </div>
-                <span className="type-caption-2 text-tertiary mt-0.5">
+                <span className="mt-0.5 type-caption-2 text-tertiary">
                   Absolute #000000 true black for maximum battery savings and contrast
                 </span>
               </div>
@@ -168,97 +189,26 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
                 type="checkbox"
                 checked={amoled}
                 onChange={(e) => setAmoledBlack(e.target.checked)}
-                className="size-5 accent-key cursor-pointer rounded"
+                className="size-5 cursor-pointer rounded-sm accent-key"
               />
             </label>
           </div>
 
-          {/* Background Glassmorphism Customization */}
-          <div>
-            <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold block mb-2">
-              Background Glassmorphism
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {glassOptions.map((opt) => {
-                const isSelected = glass === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => setGlassmorphism(opt.id)}
-                    className={`flex flex-col text-left rounded-[10px] p-2.5 border transition-all ${
-                      isSelected
-                        ? 'border-key bg-quaternary text-primary'
-                        : 'border-divider bg-quinary/60 text-secondary hover:text-primary hover:bg-quaternary'
-                    }`}
-                  >
-                    <span className="type-callout-medium text-primary flex items-center justify-between">
-                      {opt.label}
-                      {isSelected && <Check size={14} className="text-key" />}
-                    </span>
-                    <span className="type-caption-2 text-tertiary mt-0.5">{opt.desc}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* App UI Look (Triggers Restart with User Input) */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold">
-                App UI Look
-              </span>
-              <span className="type-caption-2 text-tertiary">Restart required</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {APP_UI_MODES.map((opt) => {
-                const isSelected = uiMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => requestUiModeSwitch(opt.id)}
-                    className={`flex flex-col items-start rounded-[12px] p-2.5 border transition-all text-left ${
-                      isSelected
-                        ? 'border-key bg-key/10'
-                        : 'border-divider bg-quinary/60 hover:bg-quaternary'
-                    }`}
-                  >
-                    <span className="type-callout-medium text-primary flex items-center gap-1.5">
-                      {opt.label}
-                      {isSelected && <Check size={14} className="text-key" />}
-                    </span>
-                    <span className="type-caption-2 text-tertiary mt-0.5">{opt.description}</span>
-                    <span className="mt-1.5 flex items-center gap-1" aria-hidden="true">
-                      {opt.swatches.map((hex) => (
-                        <span
-                          key={hex}
-                          className="size-3 rounded-full border border-white/20"
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Ambient Album Glow */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="type-caption-2 font-semibold tracking-wider text-tertiary uppercase">
                 Ambient Album Glow
               </span>
-              <span className="type-caption-2 text-key font-semibold">
+              <span className="type-caption-2 font-semibold text-key">
                 {ambientGlowIntensity === 0 ? 'Off' : `${ambientGlowIntensity}%`}
               </span>
             </div>
-            <div className="space-y-3 rounded-[12px] border border-divider bg-quinary/60 p-3">
+            <div className="space-y-3 rounded-xl border border-divider bg-quinary/60 p-3">
               <div>
                 <div className="mb-1 flex items-center justify-between text-xs">
                   <span className="text-secondary">Glow Intensity</span>
-                  <span className="font-mono font-semibold text-primary">{ambientGlowIntensity}%</span>
+                  <span className="font-semibold tabular-nums text-primary">{ambientGlowIntensity}%</span>
                 </div>
                 <input
                   type="range"
@@ -268,13 +218,13 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
                   value={ambientGlowIntensity}
                   aria-label="Ambient album glow intensity"
                   onChange={(e) => setAmbientGlowIntensity(parseInt(e.target.value, 10))}
-                  className="w-full h-1.5 touch-none appearance-none rounded-full bg-quaternary accent-key cursor-pointer"
+                  className="h-1.5 w-full cursor-pointer touch-none appearance-none rounded-pill bg-quaternary accent-key"
                 />
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between text-xs">
                   <span className="text-secondary">Background Blur</span>
-                  <span className="font-mono font-semibold text-primary">{ambientGlowBlur}px</span>
+                  <span className="font-semibold tabular-nums text-primary">{ambientGlowBlur}px</span>
                 </div>
                 <input
                   type="range"
@@ -284,10 +234,10 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
                   value={ambientGlowBlur}
                   aria-label="Ambient album glow blur"
                   onChange={(e) => setAmbientGlowBlur(parseInt(e.target.value, 10))}
-                  className="w-full h-1.5 touch-none appearance-none rounded-full bg-quaternary accent-key cursor-pointer"
+                  className="h-1.5 w-full cursor-pointer touch-none appearance-none rounded-pill bg-quaternary accent-key"
                 />
               </div>
-              <label className="flex items-center justify-between gap-2 pt-2 border-t border-divider/60 cursor-pointer">
+              <label className="flex cursor-pointer items-center justify-between gap-2 border-t border-divider/60 pt-2">
                 <div>
                   <div className="type-callout text-primary">Auto Accent from Album Art</div>
                   <div className="type-caption-2 text-tertiary">Dynamically tint buttons &amp; highlights from cover art</div>
@@ -296,48 +246,12 @@ export function ThemeModal({ open, onClose }: ThemeModalProps) {
                   type="checkbox"
                   checked={autoAccentFromArt}
                   onChange={(e) => setAutoAccentFromArt(e.target.checked)}
-                  className="size-4 accent-key cursor-pointer rounded"
+                  className="size-4 cursor-pointer rounded-sm accent-key"
                 />
               </label>
             </div>
           </div>
-
-          {/* Fixed Signature Color Scheme */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold">
-                Signature Color Scheme
-              </span>
-              <span className="type-caption-2 text-key font-semibold">Fixed</span>
-            </div>
-            <div className="flex items-center gap-3 rounded-[12px] border border-key bg-quaternary p-3">
-              <span
-                className="size-8 shrink-0 rounded-[8px] border border-white/20 shadow-sm"
-                style={{
-                  background: `linear-gradient(135deg, ${activeModeMeta.swatches[0]} 48%, ${activeModeMeta.swatches[1]} 48%)`,
-                }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate type-callout-medium text-primary">
-                  {activeModeMeta.label} • {activeModeMeta.schemeName}
-                </div>
-                <div className="truncate type-caption-2 text-secondary">
-                  Locked signature palette for this UI style
-                </div>
-              </div>
-              <Check size={14} className="text-key shrink-0" />
-            </div>
-          </div>
         </div>
-
-        <footer className="border-t border-divider px-5 py-3 bg-quinary/30 flex justify-end">
-          <button
-            onClick={onClose}
-            className="rounded-[8px] bg-key px-4 py-1.5 type-callout-medium text-white hover:opacity-90 transition-opacity"
-          >
-            Done
-          </button>
-        </footer>
       </div>
     </div>,
     document.body,

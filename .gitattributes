@@ -1,1 +1,8 @@
-native/ffmpeg/build.sh text eol=lf
+* text=auto eol=lf
+*.sh text eol=lf
+*.go text eol=lf
+*.png binary
+*.woff2 binary
+*.onnx binary
+*.zip binary
+*.ico binary

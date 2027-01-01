@@ -25,9 +25,9 @@ function focusSearch(navigate: ReturnType<typeof useNavigate>) {
 }
 
 /**
- * The web player's shortcuts, which BitChord matches (report §8): Space
- * play/pause; ⌘/Ctrl+→ / ← next/previous; ⌘/Ctrl+↑ / ↓ volume; ⌘/Ctrl+F or
- * "/" focuses search; Esc closes the full-screen player, else the side panel.
+ * Global keyboard shortcuts: Space play/pause; ←/→ seek ±10s; Ctrl/⌘+→/← next/previous;
+ * Ctrl/⌘+↑/↓ volume; Ctrl/⌘+K, Ctrl/⌘+F, or "/" focuses search; S shares song; Shift+S toggles
+ * shuffle; Esc closes the topmost modal, drawer, full-screen player, side panel, or mini player.
  */
 export function useKeyboardShortcuts() {
   const navigate = useNavigate();
@@ -37,6 +37,11 @@ export function useKeyboardShortcuts() {
       const player = usePlayer.getState();
       const command = event.metaKey || event.ctrlKey;
 
+      if (command && (event.key === 'k' || event.key === 'K')) {
+        event.preventDefault();
+        const ui = useUi.getState();
+        return ui.setCommandPaletteOpen(!ui.commandPaletteOpen);
+      }
       if (command && (event.key === 'f' || event.key === 'F')) {
         event.preventDefault();
         return focusSearch(navigate);
@@ -83,6 +88,10 @@ export function useKeyboardShortcuts() {
         return;
       }
       if ((event.key === 's' || event.key === 'S') && !command) {
+        if (event.shiftKey) {
+          event.preventDefault();
+          return player.toggleShuffle();
+        }
         const entry = player.queue[player.index]?.track;
         if (entry && entry.videoId === player.nowPlaying?.videoId) {
           event.preventDefault();
@@ -102,11 +111,16 @@ export function useKeyboardShortcuts() {
       }
       if (event.key === 'Escape') {
         const ui = useUi.getState();
-        // A menu or dialog over the player closes first, on its own.
-        if ((event.target as HTMLElement | null)?.closest('[role="menu"], [role="dialog"]:not([data-full-screen])')) return;
-        if (ui.shortcutsOpen) ui.setShortcutsOpen(false);
+        // A menu or popover inside a modal closes first, on its own.
+        if ((event.target as HTMLElement | null)?.closest('[role="menu"]')) return;
+        if (ui.pendingUiMode) ui.cancelUiModeSwitch();
+        else if (ui.commandPaletteOpen) ui.setCommandPaletteOpen(false);
+        else if (ui.shareTrack) ui.setShareTrack(null);
+        else if (ui.themeModalOpen) ui.setThemeModalOpen(false);
+        else if (ui.shortcutsOpen) ui.setShortcutsOpen(false);
         else if (ui.sleepTimerOpen) ui.setSleepTimerOpen(false);
         else if (ui.equalizerOpen) ui.setEqualizerOpen(false);
+        else if (ui.drawerOpen) ui.setDrawerOpen(false);
         else if (ui.fullScreen) ui.setFullScreen(false);
         else if (ui.sidePanel) ui.closeSidePanel();
         else if (ui.miniPlayerOpen) ui.setMiniPlayerOpen(false);

@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/coverage
+web/pnpm-lock.yaml
+web/app/public/models
+web/app/public/downloads
+web/fixtures
+backend
+*.onnx
+*.woff2
+*.png
+*.svg
+*.zip
+feedback-and-suggestions.md

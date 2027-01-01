@@ -1,4 +1,4 @@
-/** Platform & device detection helpers (including iPadOS desktop-mode UA detection). */
+/** Platform & device detection helpers (iOS/iPadOS, Android, Windows, and standalone PWA). */
 
 export function isIpadDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -12,6 +12,18 @@ export function isIphoneDevice(): boolean {
 
 export function isIosDevice(): boolean {
   return isIphoneDevice() || isIpadDevice();
+}
+
+export function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
+export function isWindowsDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const uaData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
+  if (uaData?.platform) return /win/i.test(uaData.platform);
+  return /Windows|Win32|Win64/i.test(navigator.userAgent);
 }
 
 export function isStandalonePwa(): boolean {
@@ -33,4 +45,12 @@ export function isMobileBrowser(): boolean {
 export function isPhoneBrowser(): boolean {
   if (isIpadDevice()) return false;
   return isMobileBrowser();
+}
+
+/** Concise footer label for the active platform. */
+export function getPlatformLabel(): string {
+  if (isIosDevice()) return 'ISO pod iOS';
+  if (isAndroidDevice()) return 'ISO pod Android';
+  if (isWindowsDevice()) return 'ISO pod Windows';
+  return 'ISO pod Web';
 }

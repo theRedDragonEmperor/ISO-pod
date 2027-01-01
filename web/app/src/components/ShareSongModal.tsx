@@ -116,7 +116,7 @@ export function ShareSongModal({ track, onClose }: { track: Track | null; onClos
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-[22px] border border-white/12 bg-page/90 shadow-glass backdrop-blur-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-[22px] border border-divider bg-page/92 shadow-glass backdrop-blur-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-divider px-5 py-3.5">
           <div className="flex items-center gap-2.5">

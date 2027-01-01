@@ -1,36 +1,123 @@
 import {
-  Sliders,
-  X,
-  RotateCcw,
-  Zap,
-  Download,
-  Upload,
-  Plus,
-  Trash2,
   Check,
+  Download,
   FileText,
+  Plus,
+  RotateCcw,
+  Sliders,
+  Upload,
+  X,
+  Zap,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDacAudio } from '@/state/dacAudio';
 import {
+  FREQ_LABELS,
   POPULAR_PRESETS,
   SHORT_FREQ_LABELS,
-  FREQ_LABELS,
+  resumeAudioContext,
   syncEqualizerForDacMode,
   useEqualizer,
-  resumeAudioContext,
-  type CustomEqPreset,
 } from '@/state/equalizer';
-import { isIosDevice } from '@/lib/platform';
-import { useDacAudio } from '@/state/dacAudio';
 import { syncDacVolume, usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
 
 interface EqualizerModalProps {
   open: boolean;
   onClose: () => void;
 }
 
+/** Crisp pill switch matching both Liquid Glass and Retro iPod Aqua. */
+function PillSwitch({
+  checked,
+  onChange,
+  label,
+  isRetro,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  isRetro: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-all duration-200 ${
+        checked
+          ? isRetro
+            ? 'border border-[#0c4fb8] bg-gradient-to-b from-[#5bb0ff] to-[#146ef5] shadow-inner'
+            : 'bg-key shadow-[0_0_14px_color-mix(in_srgb,var(--keyColor)_45%,transparent)]'
+          : isRetro
+            ? 'border border-[#8e96a6] bg-black/15 shadow-inner'
+            : 'bg-white/15'
+      }`}
+    >
+      <span
+        className={`size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+          checked ? 'translate-x-4' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
+/** Horizontal studio slider with crisp filled track (identical on Windows, Android & iOS). */
+function StudioSlider({
+  value,
+  min,
+  max,
+  step,
+  label,
+  isRetro,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  label: string;
+  isRetro: boolean;
+  onChange: (val: number) => void;
+}) {
+  const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  return (
+    <div className="relative flex h-5 w-full items-center">
+      <div
+        className={`pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full ${
+          isRetro ? 'border border-[#8e96a6]/55 bg-black/15 shadow-inner' : 'bg-white/12'
+        }`}
+      >
+        <div
+          className={`h-full rounded-full ${
+            isRetro ? 'bg-gradient-to-r from-[#0c4fb8] via-[#146ef5] to-[#5bb0ff]' : 'bg-key'
+          }`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={label}
+        onPointerDown={() => resumeAudioContext()}
+        onInput={(e) => onChange(parseFloat((e.target as HTMLInputElement).value))}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="eq-range relative z-10 w-full touch-none"
+      />
+    </div>
+  );
+}
+
 export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
+  const uiMode = useUi((s) => s.uiMode);
+  const isRetro = uiMode === 'retro';
   const enabled = useEqualizer((s) => s.enabled);
   const preset = useEqualizer((s) => s.preset);
   const gains = useEqualizer((s) => s.gains);
@@ -62,8 +149,7 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
   const importCustomPreset = useEqualizer((s) => s.importCustomPreset);
   const exportPreset = useEqualizer((s) => s.exportPreset);
   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
-  const automix = usePlayer((s) => s.automix);
-  const { setCrossfade, setAutomix } = usePlayer.getState();
+  const { setCrossfade } = usePlayer.getState();
 
   const [savingName, setSavingName] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState('');
@@ -80,13 +166,9 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
     resumeAudioContext();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (importOpen) {
-          setImportOpen(false);
-        } else if (savingName) {
-          setSavingName(false);
-        } else {
-          onClose();
-        }
+        if (importOpen) setImportOpen(false);
+        else if (savingName) setSavingName(false);
+        else onClose();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -95,18 +177,15 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
 
   if (!open) return null;
 
-  // Build 10 SVG points for frequency response curve
+  // Build smooth SVG frequency response curve
   const svgWidth = 440;
-  const paddingX = 22;
+  const paddingX = 20;
   const stepX = (svgWidth - paddingX * 2) / (gains.length - 1);
-  const points = gains.map((g, i) => {
-    const x = paddingX + i * stepX;
-    // Map -12..+12 to y: 92..12 (center 0dB is at y=52)
-    const y = 52 - (g / 12) * 40;
-    return { x, y };
-  });
+  const points = gains.map((g, i) => ({
+    x: paddingX + i * stepX,
+    y: 48 - (g / 12) * 34,
+  }));
 
-  // Smooth Bezier curve path string
   let curveD = `M ${points[0]!.x} ${points[0]!.y}`;
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[i]!;
@@ -114,10 +193,8 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
     const mx = (p0.x + p1.x) / 2;
     curveD += ` C ${mx} ${p0.y}, ${mx} ${p1.y}, ${p1.x} ${p1.y}`;
   }
+  const areaD = `${curveD} L ${points[points.length - 1]!.x} 90 L ${points[0]!.x} 90 Z`;
 
-  const areaD = `${curveD} L ${points[points.length - 1]!.x} 96 L ${points[0]!.x} 96 Z`;
-
-  // Handle file import
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -140,7 +217,6 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
     e.target.value = '';
   };
 
-  // Handle text import
   const handleTextImport = () => {
     if (!importJsonText.trim()) return;
     const res = importCustomPreset(importJsonText);
@@ -154,15 +230,11 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
     }
   };
 
-  // Handle export download and copy
   const handleExport = () => {
     const json = exportPreset();
-    // Copy to clipboard
     void navigator.clipboard?.writeText(json);
     setCopiedExport(true);
     setTimeout(() => setCopiedExport(false), 2000);
-
-    // Trigger download
     try {
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -183,49 +255,93 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
     setSavingName(false);
   };
 
+  const cardClass = isRetro
+    ? 'rounded-[12px] border border-[#8e96a6]/65 bg-black/8 shadow-inner'
+    : 'rounded-[14px] border border-white/10 bg-white/[0.04]';
+  const accentColor = isRetro ? '#146ef5' : 'var(--keyColor, #fa243c)';
+
   return createPortal(
     <div
       className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim p-3 pb-[max(12px,var(--safe-bottom))] backdrop-blur-md sm:p-4"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
-        className="flex max-h-[min(780px,calc(100dvh-24px))] w-[min(560px,100%)] animate-spring-popup flex-col rounded-[20px] border border-white/12 bg-page/90 shadow-glass backdrop-blur-2xl overflow-hidden"
+        className={`relative flex max-h-[min(820px,calc(100dvh-24px))] w-[min(580px,100%)] animate-spring-popup flex-col overflow-hidden ${
+          isRetro
+            ? 'rounded-[16px] border-2 border-[#8e96a6] shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
+            : 'rounded-[22px] border border-divider bg-page/92 shadow-glass backdrop-blur-2xl'
+        }`}
+        style={
+          isRetro
+            ? {
+                background: 'linear-gradient(180deg, var(--retro-metal-hi), var(--retro-metal))',
+                color: 'var(--retro-ink)',
+              }
+            : undefined
+        }
         role="dialog"
         aria-modal="true"
         aria-label="Sound Equalizer"
       >
         {/* Header */}
-        <header className="flex items-center justify-between border-b border-divider px-5 py-3.5 bg-quinary/20">
-          <div className="flex items-center gap-3">
-            <div className="grid size-8.5 place-items-center rounded-full bg-key/15 text-key shadow-sm">
+        <header
+          className={`flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3.5 ${
+            isRetro ? 'retro-ipod-topbar border-[#0c4fb8]' : 'border-divider bg-white/[0.02]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={`grid size-9 shrink-0 place-items-center rounded-[11px] ${
+                isRetro ? 'bg-black/20 text-white' : 'bg-key/16 text-key'
+              }`}
+            >
               <Sliders size={18} />
             </div>
-            <div>
-              <h2 className="type-title-2-emphasized text-primary flex items-center gap-2">
-                Sound Equalizer
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-quaternary text-secondary">
-                  {enabled && <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className={`text-[17px] font-bold leading-tight ${isRetro ? 'text-white' : 'text-primary'}`}>
+                  Sound Equalizer
+                </h2>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] uppercase ${
+                    isRetro ? 'bg-black/22 text-white' : 'bg-quaternary text-secondary'
+                  }`}
+                >
+                  {enabled && (
+                    <span
+                      className={`size-1.5 rounded-full animate-pulse ${isRetro ? 'bg-white' : 'bg-emerald-400'}`}
+                    />
+                  )}
                   10-Band DSP
                 </span>
-              </h2>
-              <p className="type-caption-2 text-tertiary">Real-time studio acoustics & custom presets</p>
+              </div>
+              <p className={`text-[11px] ${isRetro ? 'text-white/80' : 'text-tertiary'}`}>
+                Studio acoustics, presets &amp; dynamics
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <span className={`type-callout-medium text-xs font-semibold ${enabled ? 'text-key' : 'text-secondary'}`}>
-                {enabled ? 'Active' : 'Bypass'}
-              </span>
-              <input
-                type="checkbox"
-                checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="size-4.5 accent-key cursor-pointer rounded"
-              />
-            </label>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <span
+              className={`hidden text-[11px] font-semibold sm:inline ${
+                isRetro ? 'text-white' : enabled ? 'text-key' : 'text-secondary'
+              }`}
+            >
+              {enabled ? 'Active' : 'Bypass'}
+            </span>
+            <PillSwitch
+              checked={enabled}
+              onChange={setEnabled}
+              label="Toggle Equalizer"
+              isRetro={isRetro}
+            />
             <button
-              className="grid size-[30px] place-items-center rounded-full bg-quinary text-secondary hover:text-primary active:scale-95 transition-all cursor-pointer"
+              type="button"
+              className={`grid size-8 place-items-center rounded-full transition-all active:scale-95 cursor-pointer ${
+                isRetro
+                  ? 'bg-black/20 text-white hover:bg-black/30'
+                  : 'bg-quinary text-secondary hover:bg-quaternary hover:text-primary'
+              }`}
               aria-label="Close"
               onClick={onClose}
             >
@@ -234,89 +350,93 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
           </div>
         </header>
 
-        <div className={`overflow-y-auto px-4 sm:px-5 py-3.5 flex flex-col gap-4 ${enabled ? '' : 'opacity-40 pointer-events-none'}`}>
-          {/* Preset Manager Toolbar */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="type-caption-2 text-tertiary uppercase tracking-wider font-semibold">
-                Presets & Profiles
+        {/* Scrollable Body */}
+        <div
+          className={`flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4 sm:px-5 transition-opacity ${
+            enabled ? '' : 'opacity-45 pointer-events-none'
+          }`}
+        >
+          {/* Presets & Profiles */}
+          <div className="flex shrink-0 flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10px] font-bold tracking-[0.12em] text-tertiary uppercase">
+                Presets &amp; Profiles
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
+                  type="button"
                   onClick={() => setSavingName(true)}
-                  className="flex items-center gap-1 type-caption-2 px-2 py-0.5 rounded-full bg-quinary text-secondary hover:text-primary hover:bg-quaternary transition-colors cursor-pointer"
-                  title="Save current configuration as custom preset"
+                  className="inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-full bg-quinary px-2.5 text-[11px] font-medium text-secondary hover:bg-quaternary hover:text-primary"
                 >
-                  <Plus size={12} />
-                  Save
+                  <Plus size={11} /> Save
                 </button>
                 <button
+                  type="button"
                   onClick={() => setImportOpen(true)}
-                  className="flex items-center gap-1 type-caption-2 px-2 py-0.5 rounded-full bg-quinary text-secondary hover:text-primary hover:bg-quaternary transition-colors cursor-pointer"
-                  title="Import preset JSON or file"
+                  className="inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-full bg-quinary px-2.5 text-[11px] font-medium text-secondary hover:bg-quaternary hover:text-primary"
                 >
-                  <Upload size={12} />
-                  Import
+                  <Upload size={11} /> Import
                 </button>
                 <button
+                  type="button"
                   onClick={handleExport}
-                  className="flex items-center gap-1 type-caption-2 px-2 py-0.5 rounded-full bg-quinary text-secondary hover:text-primary hover:bg-quaternary transition-colors cursor-pointer"
-                  title="Export current preset to JSON file / clipboard"
+                  className="inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-full bg-quinary px-2.5 text-[11px] font-medium text-secondary hover:bg-quaternary hover:text-primary"
                 >
-                  {copiedExport ? <Check size={12} className="text-key" /> : <Download size={12} />}
+                  {copiedExport ? <Check size={11} className="text-key" /> : <Download size={11} />}
                   {copiedExport ? 'Copied' : 'Export'}
                 </button>
                 <button
+                  type="button"
                   onClick={resetEq}
-                  className="flex items-center gap-1 type-caption-2 px-2 py-0.5 rounded-full bg-quinary text-secondary hover:text-primary hover:bg-quaternary transition-colors cursor-pointer"
-                  title="Reset to Flat response"
+                  className="inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-full bg-quinary px-2.5 text-[11px] font-medium text-secondary hover:bg-quaternary hover:text-primary"
                 >
-                  <RotateCcw size={12} />
-                  Reset
+                  <RotateCcw size={11} /> Reset
                 </button>
               </div>
             </div>
 
-            {/* Inline Save Input */}
             {savingName && (
-              <div className="mb-2.5 flex items-center gap-2 rounded-[10px] bg-quinary p-2 animate-fade">
+              <div className="flex items-center gap-2 rounded-[10px] border border-divider bg-quinary p-2">
                 <input
                   type="text"
-                  placeholder="Custom Preset Name..."
                   value={presetNameInput}
-                  autoFocus
                   onChange={(e) => setPresetNameInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveCustom()}
-                  className="flex-1 bg-transparent px-2 py-1 type-callout text-primary placeholder:text-tertiary outline-none"
+                  placeholder="Preset name…"
+                  autoFocus
+                  className="min-w-0 flex-1 rounded-[7px] border border-divider bg-page px-2.5 py-1 text-xs text-primary outline-none focus:border-key"
                 />
                 <button
+                  type="button"
                   onClick={handleSaveCustom}
-                  className="rounded-[6px] bg-key px-3 py-1 type-caption-2 font-semibold text-white cursor-pointer"
+                  className="rounded-[7px] bg-key px-3 py-1 text-xs font-semibold text-white cursor-pointer"
                 >
                   Save
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSavingName(false)}
-                  className="rounded-[6px] bg-quaternary px-2 py-1 type-caption-2 text-secondary cursor-pointer"
+                  className="rounded-[7px] bg-quaternary px-2.5 py-1 text-xs text-secondary cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
             )}
 
-            {/* Presets Horizontal Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-              {/* Popular Built-in Presets */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [mask-image:linear-gradient(90deg,#000_92%,transparent)]">
               {POPULAR_PRESETS.map((p) => {
                 const isSelected = preset === p.id;
                 return (
                   <button
                     key={p.id}
+                    type="button"
                     onClick={() => setPreset(p.id)}
-                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-key text-white shadow-sm'
-                        : 'bg-quinary text-secondary hover:text-primary hover:bg-quaternary'
+                        ? isRetro
+                          ? 'retro-ipod-topbar border border-[#0c4fb8] text-white'
+                          : 'bg-key text-white shadow-[0_2px_10px_color-mix(in_srgb,var(--keyColor)_40%,transparent)]'
+                        : 'bg-quinary text-secondary hover:bg-quaternary hover:text-primary'
                     }`}
                   >
                     {p.name}
@@ -324,30 +444,33 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
                 );
               })}
 
-              {/* User Custom Presets */}
               {customPresets.map((cp) => {
                 const isSelected = preset === cp.id;
                 return (
                   <div
                     key={cp.id}
-                    className={`group flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all ${
+                    className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                       isSelected
-                        ? 'bg-key text-white shadow-sm'
-                        : 'bg-quinary text-secondary hover:text-primary hover:bg-quaternary'
+                        ? isRetro
+                          ? 'retro-ipod-topbar border border-[#0c4fb8] text-white'
+                          : 'bg-key text-white'
+                        : 'bg-quinary text-secondary hover:bg-quaternary hover:text-primary'
                     }`}
                   >
-                    <button onClick={() => setPreset(cp.id)} className="cursor-pointer">
+                    <button type="button" onClick={() => setPreset(cp.id)} className="cursor-pointer">
                       ★ {cp.name}
                     </button>
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         deleteCustomPreset(cp.id);
                       }}
-                      className="opacity-60 hover:opacity-100 hover:text-destructive cursor-pointer ml-0.5"
+                      className="ml-0.5 opacity-65 hover:opacity-100 cursor-pointer"
                       title="Delete preset"
+                      aria-label={`Delete ${cp.name}`}
                     >
-                      <X size={12} />
+                      <X size={11} />
                     </button>
                   </div>
                 );
@@ -355,11 +478,10 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
             </div>
           </div>
 
-          {/* Bypass / Embed Status Notice */}
           {dacDirectMode && (
-            <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[#ff9f0a]/40 bg-[#ff9f0a]/12 px-3 py-2 text-xs">
+            <div className="flex shrink-0 items-center justify-between gap-2 rounded-[10px] border border-[#ff9f0a]/40 bg-[#ff9f0a]/12 px-3 py-2 text-xs">
               <span className="text-primary">
-                <strong>DAC Direct Mode</strong> is active and bypassing EQ &amp; Bass Boost.
+                <strong>Direct Mode</strong> is bypassing EQ &amp; Bass Boost.
               </span>
               <button
                 type="button"
@@ -368,160 +490,174 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
                   syncEqualizerForDacMode();
                   syncDacVolume();
                 }}
-                className="shrink-0 rounded-[8px] bg-[#ff9f0a] px-2.5 py-1 text-[11px] font-semibold text-black cursor-pointer"
+                className="shrink-0 rounded-[7px] bg-[#ff9f0a] px-2.5 py-1 text-[11px] font-semibold text-black cursor-pointer"
               >
-                Turn Off Bypass
+                Resume EQ
               </button>
             </div>
           )}
-          {!dacDirectMode && isIosDevice() && (
-            <div className="rounded-[10px] border border-divider bg-quinary/70 px-3 py-1.5 text-[11px] text-secondary">
-              iPhone/iPad Safari uses native background-safe audio hardware routing (bypassing Web Audio EQ so playback stays alive when minimized or locked).
-            </div>
-          )}
-          {!dacDirectMode && !isIosDevice() && isEmbedStream && (
-            <div className="rounded-[10px] border border-divider bg-quinary/70 px-3 py-1.5 text-[11px] text-secondary">
+
+          {isEmbedStream && (
+            <div className="shrink-0 rounded-[10px] border border-divider bg-quinary/70 px-3 py-1.5 text-[11px] text-secondary">
               YouTube Embed fallback bypasses browser Web Audio EQ; direct &amp; MP3 streams apply full 10-band DSP.
             </div>
           )}
 
-          {/* Frequency Response Visualizer Curve (SVG) */}
-          <div className="relative rounded-[14px] bg-quinary/60 p-2.5 overflow-hidden border border-divider">
-            <svg viewBox={`0 0 ${svgWidth} 104`} className="w-full h-20 overflow-visible">
-              <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--keyColor, #fa2d48)" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="var(--keyColor, #fa2d48)" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-
-              {/* Zero line (0 dB) */}
-              <line x1={paddingX} y1="52" x2={svgWidth - paddingX} y2="52" stroke="currentColor" strokeOpacity="0.2" strokeDasharray="3 3" />
-              {/* +6dB and -6dB lines */}
-              <line x1={paddingX} y1="32" x2={svgWidth - paddingX} y2="32" stroke="currentColor" strokeOpacity="0.08" />
-              <line x1={paddingX} y1="72" x2={svgWidth - paddingX} y2="72" stroke="currentColor" strokeOpacity="0.08" />
-
-              {/* Shaded curve fill */}
-              <path d={areaD} fill={`url(#${gradientId})`} />
-              {/* Response line */}
-              <path d={curveD} fill="none" stroke="var(--keyColor, #fa2d48)" strokeWidth="2.5" strokeLinecap="round" />
-
-              {/* 10 Knots on curve */}
-              {points.map((pt, i) => (
-                <circle
-                  key={i}
-                  cx={pt.x}
-                  cy={pt.y}
-                  r="3"
-                  fill="#ffffff"
-                  stroke="var(--keyColor, #fa2d48)"
-                  strokeWidth="2"
-                />
-              ))}
-            </svg>
-          </div>
-
-          {/* 10-Band Vertical EQ Sliders */}
-          <div className="grid grid-cols-10 gap-1 sm:gap-1.5 px-0.5 py-1">
-            {gains.map((gain, index) => {
-              const fullLabel = FREQ_LABELS[index]!;
-              const shortLabel = SHORT_FREQ_LABELS[index]!;
-              const formattedGain = gain > 0 ? `+${gain}` : `${gain}`;
-
-              return (
-                <div key={fullLabel} className="flex flex-col items-center gap-1.5 min-w-0" title={fullLabel}>
-                  {/* Gain readout */}
-                  <span className="type-caption-2 font-mono text-[11px] font-semibold text-secondary">
-                    {formattedGain}
-                  </span>
-
-                  {/* Vertical Slider Track */}
-                  <div className="relative flex h-32 w-full items-center justify-center">
-                    <div className="pointer-events-none absolute inset-y-2 left-1/2 w-1.5 -translate-x-1/2 rounded-full bg-quaternary" />
-                    {/* Zero center reference dot */}
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-1.5 rounded-full bg-secondary/45 pointer-events-none" />
-
-                    <input
-                      type="range"
-                      min="-12"
-                      max="12"
-                      step="0.5"
-                      value={gain}
-                      aria-label={`${fullLabel} gain`}
-                      onPointerDown={() => resumeAudioContext()}
-                      onInput={(e) => setBandGain(index, parseFloat((e.target as HTMLInputElement).value))}
-                      onChange={(e) => setBandGain(index, parseFloat(e.target.value))}
-                      className="h-28 w-7 touch-none appearance-none rounded-full bg-transparent accent-key cursor-pointer [writing-mode:vertical-lr] [direction:rtl]"
-                    />
-                  </div>
-
-                  {/* Frequency Label */}
-                  <span className="type-caption-2 text-[10px] sm:text-[11px] text-tertiary text-center truncate w-full">
-                    {shortLabel}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Sub-Bass Booster Card */}
-          <div className="rounded-[14px] bg-quinary/80 p-3 border border-divider">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <Zap size={15} className={bassBoostEnabled && bassBoost > 0 ? 'text-key animate-pulse' : 'text-tertiary'} />
-                <span className="type-callout-medium text-primary text-xs font-semibold">Sub-Bass Booster (80 Hz)</span>
+          {/* Frequency Response Curve + 10-Band Vertical Studio Faders */}
+          <div className={`shrink-0 overflow-hidden p-3 sm:p-4 ${cardClass}`}>
+            {/* Guaranteed-height SVG Curve */}
+            <div className="relative mb-3 h-22 w-full">
+              <div className="pointer-events-none absolute inset-y-1 left-0 flex flex-col justify-between font-mono text-[9px] font-semibold text-tertiary">
+                <span>+12</span>
+                <span>0</span>
+                <span>-12</span>
               </div>
-              <span className="type-caption-2 font-mono font-semibold text-key">
-                {bassBoostEnabled && bassBoost > 0 ? `+${bassBoost} dB` : 'Off'}
-              </span>
+              <svg viewBox={`0 0 ${svgWidth} 96`} className="h-full w-full overflow-visible pl-6" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={accentColor} stopOpacity="0.42" />
+                    <stop offset="100%" stopColor={accentColor} stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <line x1={paddingX} y1="48" x2={svgWidth - paddingX} y2="48" stroke="currentColor" strokeOpacity="0.22" strokeDasharray="3 3" />
+                <line x1={paddingX} y1="24" x2={svgWidth - paddingX} y2="24" stroke="currentColor" strokeOpacity="0.08" />
+                <line x1={paddingX} y1="72" x2={svgWidth - paddingX} y2="72" stroke="currentColor" strokeOpacity="0.08" />
+                <path d={areaD} fill={`url(#${gradientId})`} />
+                <path d={curveD} fill="none" stroke={accentColor} strokeWidth="2.4" strokeLinecap="round" />
+                {points.map((pt, i) => (
+                  <circle
+                    key={i}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="3.2"
+                    fill="#ffffff"
+                    stroke={accentColor}
+                    strokeWidth="2"
+                  />
+                ))}
+              </svg>
             </div>
 
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                min="0"
-                max="12"
-                step="1"
-                value={bassBoostEnabled ? bassBoost : 0}
-                aria-label="Sub-Bass Booster gain"
-                onPointerDown={() => resumeAudioContext()}
-                onInput={(e) => {
-                  const val = parseInt((e.target as HTMLInputElement).value, 10);
-                  setBassBoost(val);
-                }}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  setBassBoost(val);
-                }}
-                className="w-full h-2 touch-none appearance-none rounded-full bg-quaternary accent-key cursor-pointer"
-              />
-              <button
-                onClick={() => setBassBoostEnabled(!bassBoostEnabled)}
-                className={`rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                  bassBoostEnabled && bassBoost > 0
-                    ? 'bg-key text-white'
-                    : 'bg-quaternary text-secondary hover:text-primary'
-                }`}
-              >
-                {bassBoostEnabled && bassBoost > 0 ? 'Active' : 'Enable'}
-              </button>
+            {/* 10-Band Custom Vertical Faders (pixel-perfect on Windows, iOS & Android) */}
+            <div className="grid grid-cols-10 gap-1 pt-1 sm:gap-1.5">
+              {gains.map((gain, index) => {
+                const fullLabel = FREQ_LABELS[index]!;
+                const shortLabel = SHORT_FREQ_LABELS[index]!;
+                const formattedGain = gain > 0 ? `+${gain}` : `${gain}`;
+                // Map -12..+12 to percentage from bottom (0..100%)
+                const pct = ((gain + 12) / 24) * 100;
+                const fillBottom = Math.min(50, pct);
+                const fillHeight = Math.abs(pct - 50);
+
+                return (
+                  <div key={fullLabel} className="flex min-w-0 flex-col items-center gap-1.5" title={fullLabel}>
+                    <span
+                      className={`font-mono text-[10px] font-semibold tabular-nums sm:text-[11px] ${
+                        gain === 0 ? 'text-tertiary' : isRetro ? 'text-[#146ef5]' : 'text-primary'
+                      }`}
+                    >
+                      {formattedGain}
+                    </span>
+
+                    <div className="relative flex h-32 w-full items-center justify-center">
+                      {/* Slim vertical track */}
+                      <div
+                        className={`pointer-events-none absolute inset-y-1.5 left-1/2 w-1.5 -translate-x-1/2 overflow-hidden rounded-full ${
+                          isRetro ? 'border border-[#8e96a6]/60 bg-black/15 shadow-inner' : 'bg-white/12'
+                        }`}
+                      />
+                      {/* Bipolar filled meter radiating from 0 dB center */}
+                      <div
+                        className="pointer-events-none absolute left-1/2 w-1.5 -translate-x-1/2 rounded-full"
+                        style={{
+                          bottom: `calc(6px + ${fillBottom}% * (100% - 12px) / 100%)`,
+                          height: `calc(${fillHeight}% * (100% - 12px) / 100%)`,
+                          background: isRetro
+                            ? 'linear-gradient(180deg, #5bb0ff, #146ef5)'
+                            : accentColor,
+                          boxShadow: isRetro ? 'none' : '0 0 8px color-mix(in srgb, var(--keyColor) 55%, transparent)',
+                        }}
+                      />
+                      {/* 0 dB center reference notch */}
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-1/2 h-px w-3 -translate-x-1/2 -translate-y-1/2 bg-white/30"
+                      />
+                      {/* Crisp circular thumb */}
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-1/2 size-4 -translate-x-1/2 translate-y-1/2 rounded-full bg-white shadow-[0_2px_7px_rgba(0,0,0,0.4)] transition-[bottom] duration-75"
+                        style={{
+                          bottom: `calc(8px + ${pct}% * (100% - 16px) / 100%)`,
+                          border: `2px solid ${isRetro ? '#0c4fb8' : accentColor}`,
+                        }}
+                      />
+                      {/* Native accessible vertical range input invisible on top */}
+                      <input
+                        type="range"
+                        min="-12"
+                        max="12"
+                        step="0.5"
+                        value={gain}
+                        aria-label={`${fullLabel} gain`}
+                        onPointerDown={() => resumeAudioContext()}
+                        onInput={(e) => setBandGain(index, parseFloat((e.target as HTMLInputElement).value))}
+                        onChange={(e) => setBandGain(index, parseFloat(e.target.value))}
+                        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 touch-none [writing-mode:vertical-lr] [direction:rtl]"
+                      />
+                    </div>
+
+                    <span className="w-full truncate text-center font-mono text-[10px] font-medium text-tertiary">
+                      {shortLabel}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* Playback Vibe, Speed, Reverb & Smart Volume Leveling */}
-          <div className="rounded-[14px] bg-quinary/40 border border-divider p-3.5 space-y-3">
+          {/* Sub-Bass Booster */}
+          <div className={`shrink-0 p-3.5 ${cardClass}`}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Zap size={14} className={bassBoostEnabled && bassBoost > 0 ? 'text-key' : 'text-tertiary'} />
+                <span className="text-xs font-semibold text-primary">Sub-Bass Booster (80 Hz)</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono text-[11px] font-bold tabular-nums text-key">
+                  {bassBoostEnabled && bassBoost > 0 ? `+${bassBoost} dB` : 'Off'}
+                </span>
+                <PillSwitch
+                  checked={bassBoostEnabled && bassBoost > 0}
+                  onChange={setBassBoostEnabled}
+                  label="Toggle Sub-Bass Booster"
+                  isRetro={isRetro}
+                />
+              </div>
+            </div>
+            <StudioSlider
+              value={bassBoostEnabled ? bassBoost : 0}
+              min={0}
+              max={12}
+              step={1}
+              label="Sub-Bass Booster gain"
+              isRetro={isRetro}
+              onChange={(val) => setBassBoost(Math.round(val))}
+            />
+          </div>
+
+          {/* Speed, Reverb, Crossfade & Loudness */}
+          <div className={`shrink-0 space-y-3 p-3.5 ${cardClass}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="type-callout-medium text-primary">Speed, Reverb &amp; Loudness</div>
-                <div className="type-caption-2 text-tertiary">
-                  Slowed + Reverb, Nightcore, or balanced track-to-track volume
-                </div>
+                <div className="text-xs font-semibold text-primary">Speed, Reverb &amp; Loudness</div>
+                <div className="text-[11px] text-tertiary">Vibe presets &amp; balanced track volume</div>
               </div>
-              <div className="flex items-center gap-1 rounded-[10px] bg-quinary p-1">
+              <div className="flex items-center gap-1 rounded-[10px] bg-quaternary p-0.5">
                 {(
                   [
                     { id: 'normal', label: 'Normal' },
-                    { id: 'slowed-reverb', label: 'Slowed + Reverb' },
+                    { id: 'slowed-reverb', label: 'Slowed' },
                     { id: 'nightcore', label: 'Nightcore' },
                   ] as const
                 ).map((item) => (
@@ -530,8 +666,12 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
                     type="button"
                     aria-pressed={vibe === item.id}
                     onClick={() => applyAudioVibe(item.id)}
-                    className={`rounded-[7px] px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                      vibe === item.id ? 'bg-key text-white' : 'text-secondary hover:text-primary'
+                    className={`rounded-[7px] px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      vibe === item.id
+                        ? isRetro
+                          ? 'retro-ipod-topbar border border-[#0c4fb8] text-white'
+                          : 'bg-key text-white'
+                        : 'text-secondary hover:text-primary'
                     }`}
                   >
                     {item.label}
@@ -540,109 +680,91 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <div className="mb-1 flex items-center justify-between text-xs">
+                <div className="mb-1 flex items-center justify-between text-[11px]">
                   <span className="text-secondary">Speed</span>
-                  <span className="font-mono font-semibold text-primary">{playbackRate.toFixed(2)}x</span>
+                  <span className="font-mono font-semibold tabular-nums text-primary">{playbackRate.toFixed(2)}×</span>
                 </div>
-                <input
-                  type="range"
-                  min="0.7"
-                  max="1.5"
-                  step="0.01"
+                <StudioSlider
                   value={playbackRate}
-                  aria-label="Playback speed"
-                  onPointerDown={() => resumeAudioContext()}
-                  onInput={(e) => setPlaybackRate(parseFloat((e.target as HTMLInputElement).value))}
-                  onChange={(e) => setPlaybackRate(parseFloat(e.target.value))}
-                  className="w-full h-2 touch-none appearance-none rounded-full bg-quaternary accent-key cursor-pointer"
+                  min={0.7}
+                  max={1.5}
+                  step={0.01}
+                  label="Playback speed"
+                  isRetro={isRetro}
+                  onChange={setPlaybackRate}
                 />
               </div>
 
               <div>
-                <div className="mb-1 flex items-center justify-between text-xs">
-                  <span className="text-secondary">Studio Reverb</span>
-                  <span className="font-mono font-semibold text-primary">{Math.round(reverbLevel * 100)}%</span>
+                <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <span className="text-secondary">Reverb</span>
+                  <span className="font-mono font-semibold tabular-nums text-primary">{Math.round(reverbLevel * 100)}%</span>
                 </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="0.8"
-                  step="0.02"
+                <StudioSlider
                   value={reverbLevel}
-                  aria-label="Studio reverb amount"
-                  onPointerDown={() => resumeAudioContext()}
-                  onInput={(e) => setReverbLevel(parseFloat((e.target as HTMLInputElement).value))}
-                  onChange={(e) => setReverbLevel(parseFloat(e.target.value))}
-                  className="w-full h-2 touch-none appearance-none rounded-full bg-quaternary accent-key cursor-pointer"
+                  min={0}
+                  max={0.8}
+                  step={0.02}
+                  label="Studio reverb amount"
+                  isRetro={isRetro}
+                  onChange={setReverbLevel}
                 />
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-divider/60">
-              <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs text-secondary hover:text-primary">
-                <input
-                  type="checkbox"
-                  checked={preservePitch}
-                  onChange={(e) => setPreservePitch(e.target.checked)}
-                  className="size-4 accent-key cursor-pointer rounded"
-                />
-                <span>Preserve Vocal Pitch</span>
-              </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs text-secondary hover:text-primary">
-                <input
-                  type="checkbox"
-                  checked={loudnessNormalize}
-                  onChange={(e) => setLoudnessNormalize(e.target.checked)}
-                  className="size-4 accent-key cursor-pointer rounded"
-                />
-                <span>Smart Volume Leveling</span>
-              </label>
-            </div>
-
-            <div className="pt-2 border-t border-divider/60">
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <span className="text-secondary">Crossfade</span>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold text-primary">
-                    {automix ? 'Automix' : crossfadeSec === 0 ? 'Off' : `${crossfadeSec}s`}
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <span className="text-secondary">Crossfade</span>
+                  <span className="font-mono font-semibold tabular-nums text-primary">
+                    {crossfadeSec === 0 ? 'Off' : `${crossfadeSec}s`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setAutomix(!automix)}
-                    className={`rounded-[6px] px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                      automix ? 'bg-key text-white' : 'bg-quaternary text-secondary hover:text-primary'
-                    }`}
-                  >
-                    Automix
-                  </button>
                 </div>
+                <StudioSlider
+                  value={crossfadeSec}
+                  min={0}
+                  max={12}
+                  step={1}
+                  label="Crossfade duration in seconds"
+                  isRetro={isRetro}
+                  onChange={(val) => setCrossfade(Math.round(val))}
+                />
               </div>
-              <input
-                type="range"
-                min="0"
-                max="12"
-                step="1"
-                value={automix ? 0 : crossfadeSec}
-                aria-label="Crossfade duration in seconds"
-                onInput={(e) => setCrossfade(parseInt((e.target as HTMLInputElement).value, 10))}
-                onChange={(e) => setCrossfade(parseInt(e.target.value, 10))}
-                className="w-full h-2 touch-none appearance-none rounded-full bg-quaternary accent-key cursor-pointer"
-              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-2.5">
+              <div className="flex items-center gap-2.5">
+                <PillSwitch
+                  checked={preservePitch}
+                  onChange={setPreservePitch}
+                  label="Preserve Vocal Pitch"
+                  isRetro={isRetro}
+                />
+                <span className="text-xs font-medium text-primary">Preserve Vocal Pitch</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <PillSwitch
+                  checked={loudnessNormalize}
+                  onChange={setLoudnessNormalize}
+                  label="Smart Volume Leveling"
+                  isRetro={isRetro}
+                />
+                <span className="text-xs font-medium text-primary">Smart Volume Leveling</span>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Import Modal / Popover Overlay */}
+        {/* Import Modal Overlay */}
         {importOpen && (
-          <div className="absolute inset-0 z-10 flex flex-col bg-page/95 [backdrop-filter:blur(24px)] p-5 animate-fade">
-            <div className="flex items-center justify-between pb-3 border-b border-divider">
+          <div className="absolute inset-0 z-20 flex flex-col bg-page/96 p-5 backdrop-blur-2xl animate-fade">
+            <div className="flex items-center justify-between border-b border-divider pb-3">
               <div className="flex items-center gap-2">
                 <Upload size={18} className="text-key" />
                 <h3 className="type-title-3 text-primary">Import EQ Preset</h3>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   setImportOpen(false);
                   setImportStatus(null);
@@ -653,44 +775,35 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-4 flex flex-col gap-4">
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-4">
               <p className="type-callout text-secondary">
-                Upload a preset <code className="text-primary font-mono text-xs bg-quinary px-1.5 py-0.5 rounded">.json</code> file or paste a JSON configuration below (supports 10-band or 5-band interpolated presets):
+                Upload a preset <code className="rounded bg-quinary px-1.5 py-0.5 font-mono text-xs text-primary">.json</code> file or paste JSON below:
               </p>
-
-              {/* File Upload Button */}
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-divider p-4 text-center hover:border-key/60 hover:bg-quinary/40 transition-colors cursor-pointer"
-                >
-                  <FileText size={20} className="text-secondary" />
-                  <span className="type-callout-medium text-primary">Choose .JSON File</span>
-                </button>
-              </div>
-
-              {/* Paste Text Area */}
-              <div className="flex flex-col gap-1.5 flex-1">
-                <label className="type-caption-2 text-tertiary uppercase font-semibold">Or Paste JSON Data:</label>
-                <textarea
-                  value={importJsonText}
-                  onChange={(e) => setImportJsonText(e.target.value)}
-                  placeholder='{"name": "Heavy Bass", "gains": [8, 7, 5, 2, 0, 0, 0, 0, 1, 2], "bassBoost": 5}'
-                  rows={4}
-                  className="w-full flex-1 rounded-[10px] bg-quinary p-3 font-mono text-xs text-primary placeholder:text-tertiary border border-divider outline-none focus:border-key"
-                />
-              </div>
-
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-divider p-4 hover:border-key/60 hover:bg-quinary/40"
+              >
+                <FileText size={20} className="text-secondary" />
+                <span className="type-callout-medium text-primary">Choose .JSON File</span>
+              </button>
+              <textarea
+                value={importJsonText}
+                onChange={(e) => setImportJsonText(e.target.value)}
+                placeholder='{"name": "Heavy Bass", "gains": [8, 7, 5, 2, 0, 0, 0, 0, 1, 2], "bassBoost": 5}'
+                rows={4}
+                className="w-full flex-1 rounded-[10px] border border-divider bg-quinary p-3 font-mono text-xs text-primary placeholder:text-tertiary outline-none focus:border-key"
+              />
               {importStatus && (
                 <div
-                  className={`p-2.5 rounded-[8px] text-xs font-medium flex items-center gap-2 ${
+                  className={`rounded-[8px] p-2.5 text-xs font-medium ${
                     importStatus.success ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'
                   }`}
                 >
@@ -699,35 +812,44 @@ export function EqualizerModal({ open, onClose }: EqualizerModalProps) {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-divider">
+            <div className="flex items-center justify-end gap-2 border-t border-divider pt-3">
               <button
+                type="button"
                 onClick={() => {
                   setImportOpen(false);
                   setImportStatus(null);
                 }}
-                className="rounded-[8px] bg-quaternary px-3 py-1.5 type-callout text-secondary hover:text-primary cursor-pointer"
+                className="rounded-[8px] bg-quaternary px-3 py-1.5 text-xs font-medium text-secondary hover:text-primary cursor-pointer"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleTextImport}
                 disabled={!importJsonText.trim()}
-                className="rounded-[8px] bg-key px-4 py-1.5 type-callout-medium text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                className="rounded-[8px] bg-key px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
               >
-                Import & Apply
+                Import &amp; Apply
               </button>
             </div>
           </div>
         )}
 
         {/* Footer */}
-        <footer className="border-t border-divider px-5 py-3 bg-quinary/20 flex items-center justify-between">
-          <span className="type-caption-2 text-tertiary">
+        <footer
+          className={`flex shrink-0 items-center justify-between border-t px-5 py-3 ${
+            isRetro ? 'border-[#8e96a6]/60 bg-black/8' : 'border-divider bg-white/[0.02]'
+          }`}
+        >
+          <span className="text-[11px] text-tertiary">
             Real-time Web Audio Biquad Filter Chain
           </span>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-[8px] bg-key px-5 py-1.5 type-callout-medium text-white hover:opacity-90 transition-opacity cursor-pointer shadow-sm"
+            className={`rounded-full px-5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:brightness-110 cursor-pointer ${
+              isRetro ? 'retro-ipod-topbar border border-[#0c4fb8]' : 'bg-key'
+            }`}
           >
             Done
           </button>

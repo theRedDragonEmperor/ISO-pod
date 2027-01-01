@@ -1,15 +1,18 @@
 import { Settings } from 'lucide-react';
 import { PrefetchNavLink } from '@/components/PrefetchLink';
 import { AllPlaylistsIcon, HomeIcon, NewIcon, SearchIcon } from '@/components/icons/NavIcons';
+import { useVirtualKeyboardOpen } from './useDeviceStatus';
 
 const tabClass =
   'group flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 py-1 text-secondary transition-colors aria-[current=page]:bg-quinary aria-[current=page]:text-key [@media(orientation:landscape)_and_(max-height:540px)]:min-h-10 [@media(orientation:landscape)_and_(max-height:540px)]:flex-row [@media(orientation:landscape)_and_(max-height:540px)]:gap-1.5 [@media(orientation:landscape)_and_(max-height:540px)]:py-0.5';
 
 /**
- * Native iOS-style bottom navigation bar (< 768px: iPhone & iPad Split View),
- * seated safely above the Home Indicator and below the floating mini-player.
+ * Native iOS/Android-style bottom navigation bar (< 768px),
+ * seated safely above the Home Indicator and hidden while the soft keyboard is open.
  */
 export function MobileTabBar() {
+  const keyboardOpen = useVirtualKeyboardOpen();
+  if (keyboardOpen) return null;
   return (
     <nav
       className="hidden max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-[calc(var(--z-web-chrome)-2)] max-md:flex max-md:h-[calc(var(--mobile-tab-bar-height)+var(--safe-bottom))] max-md:items-start max-md:gap-1 max-md:border-t-[0.5px] max-md:border-t-divider max-md:px-2 max-md:pt-1 max-md:pb-(--safe-bottom) max-md:glass-material"

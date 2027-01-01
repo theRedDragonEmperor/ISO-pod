@@ -89,7 +89,7 @@ export default function LibraryPage() {
     <>
       <PageHeader title={title} />
       {section === 'playlists' && localPlaylists.length > 0 && (
-        <section className="mb-6 px-[var(--page-gutter)]" aria-label="Imported and Local Playlists">
+        <section className="mx-(--body-gutter) mb-6" aria-label="Imported and Local Playlists">
           <h2 className="mb-3 type-title-2-emphasized">Imported &amp; Local Playlists</h2>
           <div className="grid grid-cols-5 gap-4 max-xl:grid-cols-4 max-md:grid-cols-2 max-md:gap-3">
             {localPlaylists.map((pl) => {

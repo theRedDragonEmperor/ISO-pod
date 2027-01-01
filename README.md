@@ -1,139 +1,175 @@
 <div align="center">
 
-<img src="web/app/public/logo.png" alt="ISO pod Logo" width="112" height="112" />
+<img src="web/app/public/logo.png" alt="ISO pod Logo" width="108" height="108" />
 
 # ISO pod
 
-**Pure Sound. Pocket Hi-Fi.**  
-Open-source, multi-source Hi-Fi music streaming web app built for iOS, Android, tablets, and desktop browsers — zero subscriptions required.
+**Pure Sound. Pocket Hi-Fi.**
+
+An open-source, multi-source Hi-Fi music streaming PWA crafted for **iOS**, **Android**, **tablets**, and **Windows** — no subscriptions, no clutter, just fast playback and tactile design.
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg?style=flat-square)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React 19](https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![pnpm](https://img.shields.io/badge/pnpm-F69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
-[Overview](#overview) · [Features](#features) · [Architecture](#audio-pipeline--architecture) · [Project Structure](#project-structure) · [Quick Start](#quick-start) · [Deployment](#deployment) · [Changelog](CHANGELOG.md)
+**[Editions](#-two-signature-editions)** · **[Features](#-features)** · **[Architecture](#-audio-pipeline)** · **[App Map](#-routes--app-map)** · **[Shortcuts](#-keyboard-shortcuts)** · **[Quick Start](#-quick-start)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
 ---
 
-## Overview
+## ✨ Two Signature Editions
 
-**ISO pod** combines built-in **Hi-Res Lossless FLAC** fetching, **USB DAC** bit-transparent routing, **beat-matched AutoMix**, **26 rainbow visualizers**, **25 lyric reveal effects**, and **6 full-app UI themes** in a fast, installable PWA.
+Instead of spreading polish thin across half a dozen themes, **ISO pod** focuses on **two complete, end-to-end UI editions**. Every surface — navigation chrome, startup screen, player deck, Full-Screen stage, lyrics panel, modals, and sound cues — transforms cohesively when you switch.
 
-- **Multi-Source Audio:** Built-in Hi-Res Lossless FLAC (`HI_RES_LOSSLESS` / `24-bit`), YouTube Music, Audius (`320 kbps`), iTunes charts, and custom audio addons.
-- **Hardware-First Output:** Cross-platform USB DAC `setSinkId` routing (`44.1–192 kHz`), DAC Direct Mode (EQ/DSP bypass), Unity Volume Lock (`0 dB`), Bluetooth AVRCP controls, and background playback on iOS, iPadOS, Android, and desktop.
-- **Personalization & Insights:** 6 switchable UI modes (**Glassmorphism**, **Neo-Brutalism**, **Editorial Magazine**, **Bento Grids**, **Retro iPod**, **Anime Studio**), Replay & Listening Stats (`/replay`), and an adaptive local taste engine.
-
----
-
-## Tech Stack
-
-| Layer | Technologies |
-|---|---|
-| **Frontend & UI** | React 19, TypeScript, Tailwind CSS v4, React Router, Lucide Icons |
-| **State & Storage** | Zustand, TanStack Query, IndexedDB (`idb`), CacheStorage |
-| **Audio & DSP** | Web Audio API, Shaka Player, HLS.js, ONNX Runtime Web, Essentia.js, Signalsmith Stretch |
-| **Edge, Backend & Tooling** | Vite, Vitest, pnpm workspaces, Vercel Edge Functions, Cloudflare Workers, Go (Listen Together) |
+| | **Glassmorphism** (`primary`) | **Retro iPod** (`retro`) |
+| :--- | :--- | :--- |
+| **Palette** | Obsidian & Crimson Liquid Glass (`#121218` · `#FA243C`) | Brushed Aluminum & Aqua LCD (`#E3E5EA` · `#146EF5`) |
+| **Stage Finishes** | `Liquid Glass` · `Smoke Obsidian` | `Classic LCD` · `OLED Slate` |
+| **Startup Intro** | Frosted liquid orb & adaptive backdrop | Backlit Aqua LCD boot screen |
+| **Tactile Feedback** | Silent, fluid spring motion | Authentic piezo click-wheel ticks & Android haptics |
 
 ---
 
-## Features
+## 🎧 Features
 
-### Audio, Hardware & Playback
-- **Hi-Res Lossless & USB DAC:** Zero-setup Auto FLAC resolver, `setSinkId` routing for USB-C dongles and desktop DACs (`AB13X`, `CX31993`, `CS43131`, `ES90xx`, `AKM`), auto-switch on hotplug, DAC Direct Mode, and Unity Volume Lock (`0 dB`).
-- **Bluetooth & Background Play:** Bluetooth connect/disconnect detection (filtering `HFP`/`Hands-Free` drops), BLE GATT battery readout, MediaSession AVRCP controls, `navigator.audioSession.type = 'playback'` for iOS/iPadOS 17+, and inaudible `8 kHz` PCM keep-alive.
-- **AutoMix, Crossfade & Studio DSP:** Beat-phase aligned AutoMix (`6s` default), `0s–12s` crossfade slider, **Slowed + Reverb**, **Nightcore**, `0.70x–1.50x` playback speed, synthesized **Studio Reverb**, **Smart Volume Leveling**, and a **10-Band EQ** (`32 Hz – 16 kHz`) with 14 presets and JSON import/export.
+### Playback, Lossless Audio & DSP
+- **Multi-Source Streaming** — Built-in Hi-Res Lossless FLAC (`HI_RES_LOSSLESS` / `24-bit`), YouTube Music, Audius (`320 kbps`), iTunes charts, and custom audio addons.
+- **Offline Audio Cache** — Cache tracks locally in `CacheStorage` for instant, zero-network playback. User offline audio (`isopod-offline-audio-*`) is preserved independently across app-shell updates.
+- **Studio Audio Chain** — **10-Band EQ** (`32 Hz – 16 kHz`) with 14 presets, `+12 dB` Bass Boost, and JSON preset import/export; **Smart Loudness Leveler** (Web Audio dynamics compressor); and `0s–12s` **Crossfade** with **AutoPlay**.
+- **Lock-Screen & Mini Player** — Full `MediaSession` metadata, multi-size artwork (`96–512 px`), safe seek clamping, **Sleep Timer** (`20s` fade-out), and Picture-in-Picture / draggable floating Mini Player.
 
-### Visuals, Lyrics & Themes
-- **6 UI Modes & Ambient Glow:** Switch between **Glassmorphism**, **Neo-Brutalism**, **Editorial Magazine**, **Bento Grids**, **Retro iPod**, and **Anime Studio**, each with locked palettes, custom typography, theme-matched boot chimes, and **Ambient Album Glow** (`Intensity` & `Blur` controls).
-- **Word-Timed Lyrics & 25 Reveal FX:** Keyless Spotify/Musixmatch fallbacks, **English & Hinglish** translation, per-song sync offset (`-100ms / +100ms`), `1080×1080` **Share Lyric Quote Card (PNG)** export, and 25 text reveal animations.
-- **26 Rainbow Visualizers:** Beat-synced canvas visualizers (`bars`, `wave`, `particles`, `aurora`, `dna`, `kaleidoscope`, `galaxy`, and more) with `document.hidden` battery pause.
+### Full-Screen Stage, Lyrics & Visualizers
+- **3 Player Modes** — `Classic`, `Turntable` (vinyl), and `iPod` (interactive click wheel with selectable finishes: Silver, Black, U2, Gold, Blue).
+- **4 Beat-Synced Visualizers** — `Rainbow Bars`, `Beat Waves`, `Beat Pulse`, or `Off`.
+- **Word-Timed Lyrics & Translation** — Auto-translation (**English** & **Hinglish**), romanization toggle, per-song sync offset stepper (`-100ms / +100ms`), and **3 reveal animations** (`Fluid Glow`, `Karaoke Sweep`, `Typewriter`) plus `Off`.
+- **Export & Share Lyrics** — One-click **Copy Plain Lyrics**, **Download Synced `.lrc`** (honoring your per-song offset), and `1080×1080` **Share Lyric Quote Card (PNG)**.
+- **Screen Wake Lock** — Keeps your display awake automatically while reading synced lyrics in Full-Screen mode, and re-acquires smoothly when returning to the tab.
 
-### Discovery, Queue, Widgets & Social
-- **Adaptive Taste Engine & Replay (`/replay`):** Tracks completions (`>= 72%`), early skips (`< 35%`), favorites, and time-of-day habits to power **Your Sound**, **On Repeat**, and same-genre **Endless Radio**.
-- **Smart Queue & Playlists:** Smart Shuffle (Space Artists), Remove Duplicates, Sort by Title/Artist/Duration, Save Queue as Playlist, Library Backup/Restore (`.json`), One-Tap Mood Mixes, and built-in Spotify/YTM/Deezer/Apple playlist importing.
-- **Listen Together & Diagnostics:** Real-time party playback sync (Go WebSocket server), Discord Rich Presence, Sleep Timer (20s fade-out), Picture-in-Picture, and an in-app **Report a Bug** modal.
+### Queue, Library & Portability
+- **Touch-First Up Next Queue** — Pointer-based **drag-to-reorder handle** (works across iOS Safari, Android Chrome, and Windows), **swipe-left-to-remove**, Smart Shuffle (spaces artists apart), Remove Duplicates, Sort by Title / Artist / Duration, and **Save Queue as Playlist**.
+- **Persistent Local Library** — Unlimited playlists, favorites, and play history stored in **IndexedDB** (`idb`).
+- **Portable Exports & Backups** — One-click **`.m3u8` playlist export** (compatible with VLC, Foobar, Windows Media Player, and mobile players) plus full **JSON backup/restore** in Settings and Library.
+- **Quick Command Palette (`Ctrl / ⌘ + K`)** — Instant keyboard launcher for routes, local playlists, playback actions, Loudness Leveler, UI Edition switching, and backup exports.
 
-> Full chronological history of all 76 milestones is available in [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## Gestures, Widgets & Shortcuts
-
-### Touch & Mouse Gestures
-
-| Surface | Swipe Left / Right | Swipe Up | Swipe Down | Double-Tap | Mouse Wheel |
-|---|---|---|---|---|---|
-| **Mobile Pill** (`MobilePlayerBar`) | Next / Previous | Open Full-Screen | — | — | — |
-| **Desktop / Tablet Pill** (`PlayerBar`) | Next / Previous | Open Full-Screen | Toggle Lyrics | Play / Pause | Volume ± |
-| **Full-Screen Player** | Next / Previous | Toggle Lyrics | Close Full-Screen | Play / Pause | Volume ± |
-| **Home-Screen Widget** (`/widget`) | Next / Previous | Open Full-Screen | — | Play / Pause | Volume ± |
-
-### Global Keyboard Shortcuts (`?` for Cheat-Sheet)
-
-| Key | Action | Key | Action |
-| :---: | :--- | :---: | :--- |
-| `Space` | Play / Pause | `←` / `→` | Seek `-10s` / `+10s` |
-| `M` | Mute / Unmute | `L` | Toggle Lyrics Panel |
-| `Q` | Toggle Up Next Queue | `F` | Toggle Full-Screen Player |
-| `S` | Toggle Shuffle | `/` | Focus Search |
-
-### Home-Screen Widgets (`/widget`)
-- **Now Playing Widget** (`/widget?mode=player&lyrics=1`): Compact card with artwork, transport controls, Live Synced Lyrics toggle, and gestures.
-- **Mood Mixes Widget** (`/widget?mode=moods`): One-tap **Late Night**, **Workout**, **Chill Drive**, **Focus**, and **Feel Good** stations.
-- Pin via Safari **Share → Add to Home Screen** (iOS/iPadOS) or Chrome **⋮ → Add to Home screen** / PWA App Shortcuts (Android).
+### Cross-Platform PWA Polish & Social
+- **Offline-Ready App Shell (`sw.js`)** — Pre-caches shell assets for fast repeat loads and offline boot without interfering with `/api/*`, Range audio streams, or ONNX models.
+- **PWA App Shortcuts** — Long-press the home-screen icon on iOS/Android for direct **Search Music** (`/search`) and **My Library** (`/library`) launchers.
+- **Mobile Ergonomics** — Live **virtual keyboard detection** hides bottom tabs and the floating bar while typing; live **online/offline status** powers offline banners and cache indicators; **Error Boundary** prevents white-screen crashes.
+- **Listen Together** — Real-time synchronized party sessions backed by the Go WebSocket server (`/settings/listen-together` and `/invite/:code`).
 
 ---
 
-## Audio Pipeline & Architecture
+## 🔄 Audio Pipeline
 
 ### Stream Resolution Priority
 ```text
 Track Request
-  ├─► 1. Custom Audio Addons (24-bit Hi-Res / FLAC priority)
-  ├─► 2. Built-in Hi-Res Lossless (HI_RES_LOSSLESS → LOSSLESS)
-  ├─► 3. YouTube Music (highest bitrate DASH: FLAC/ALAC → 256k AAC → Opus)
-  └─► 4. Audius (320 kbps MP3) / iTunes Fallback
+  ├─► 0. Local Offline Cache  (CacheStorage blob playback)
+  ├─► 1. Custom Audio Addons  (24-bit Hi-Res / FLAC priority)
+  ├─► 2. Built-in Lossless    (HI_RES_LOSSLESS → LOSSLESS)
+  ├─► 3. YouTube Music        (DASH: FLAC/ALAC → 256k AAC → Opus)
+  └─► 4. Audius / iTunes      (320 kbps MP3 / preview fallback)
 ```
 
-### Audio DSP & Routing Flow
-
+### Web Audio DSP Chain
 ```mermaid
 flowchart LR
-  S["Stream Source (FLAC / YouTube / Audius)"] --> EQ["10-Band EQ + Bass Boost"]
-  EQ --> FX["Speed (0.7x–1.5x) + Studio Reverb + Loudness Leveling"]
-  FX --> XF["0s–12s Crossfade / Beat-Matched AutoMix"]
-  XF --> DAC["Auto USB DAC / Bluetooth Stereo (setSinkId / Direct Mode)"]
+  S["Stream Source\n(FLAC / YTM / Audius)"] --> EQ["10-Band EQ\n+ Bass Boost"]
+  EQ --> LV["Smart Loudness Leveler\n(DynamicsCompressor)"]
+  LV --> XF["0s–12s Crossfade\n& AutoPlay"]
+  XF --> OUT["Audio Output\n(iOS / Android / Windows)"]
 ```
 
 ---
 
-## Project Structure
+## 🗺️ Routes & App Map
+
+Every route is lazy-loaded behind a dedicated skeleton and pre-warmed on link hover or focus:
+
+| Route | Page |
+| :--- | :--- |
+| `/home` | Personalized Home feed, mood mixes & recommendations |
+| `/new` | Charts, trending releases & multi-source discovery |
+| `/search` | Unified search across YouTube Music, Audius & iTunes |
+| `/album/:id` · `/artist/:id` · `/playlist/:id` · `/browse/:id` | Detail views & editorial shelves |
+| `/library` · `/library/:section` | Local playlists, favorites, history, `.m3u8` & JSON backup |
+| `/settings` | UI edition, lyrics, audio DSP, offline cache & storage |
+| `/settings/listen-together` · `/invite/:code` | Real-time party playback & invite links |
+| `/extension` | Companion browser extension setup & status |
+
+---
+
+## ⌨️ Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Space` | Play / Pause |
+| `←` / `→` | Seek `-10s` / `+10s` |
+| `Ctrl / ⌘` + `←` / `→` | Previous / Next Track |
+| `Ctrl / ⌘` + `↑` / `↓` | Volume Up / Down |
+| `Ctrl / ⌘` + `K` | Open Quick Command Palette |
+| `Ctrl / ⌘` + `F` or `/` | Focus Search |
+| `L` | Toggle Lyrics Panel |
+| `Q` | Toggle Up Next Queue |
+| `F` | Toggle Full-Screen Player |
+| `P` | Toggle Floating Mini Player |
+| `S` / `Shift + S` | Share Song Card / Toggle Shuffle |
+| `M` | Mute / Unmute |
+| `?` | Show / Hide Shortcuts Modal |
+| `Esc` | Close Active Modal, Palette, Drawer, or Panel |
+
+---
+
+## 🧱 Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **UI & Routing** | React 19, TypeScript, Tailwind CSS v4, React Router v8, Lucide Icons, TanStack Virtual |
+| **State & Persistence** | Zustand, TanStack Query, IndexedDB (`idb`), `CacheStorage`, Service Worker (`sw.js`) |
+| **Audio & Playback** | Web Audio API, Shaka Player, HLS.js, `youtubei.js`, `essentia.js`, `signalsmith-stretch`, ONNX Runtime Web |
+| **Backend, Edge & Tooling** | Vite 8, Vitest 5, pnpm workspaces, Prettier, EditorConfig, Vercel Edge Functions, Cloudflare Workers, Go |
+
+---
+
+## 📁 Repository Layout
 
 ```text
 ISO-pod/
-├── api/                  # Vercel Edge Functions (/api/proxy, /api/feedback)
-├── backend/              # Go WebSocket server for Listen Together
+├── api/                     # Vercel Edge Functions (/api/proxy, /api/feedback)
+├── backend/                 # Go WebSocket server for Listen Together
 ├── web/
-│   ├── app/              # Main React + Vite PWA (@bitchord/app)
-│   ├── extension/        # Browser extension for direct/CORS-free fetching (@bitchord/extension)
-│   ├── shared/           # Shared bridge protocol & types (@bitchord/shared)
-│   ├── ios-proxy/        # Cloudflare Worker proxy for iOS/Safari
-│   ├── api/              # Mirror of root Vercel Edge Functions
-│   └── fixtures/         # Recorded API fixtures for tests
-├── vercel.json           # Root Vercel build, rewrites & security headers
-├── CHANGELOG.md          # Full 76-milestone changelog
-└── LICENSE               # GNU GPL v3.0
+│   ├── app/                 # Main React + Vite PWA (@bitchord/app)
+│   │   ├── public/          # Icons, manifest.webmanifest & sw.js
+│   │   └── src/
+│   │       ├── components/  # CommandPalette, ErrorBoundary, EQ, Theme, Share modals
+│   │       ├── data/        # Music sources, IndexedDB library, .m3u8 export, taste engine
+│   │       ├── lib/         # Platform, haptics, theme, iOS proxy & rate limiter
+│   │       ├── lyrics/      # Sync clock, translation, .lrc/plain export & reveal settings
+│   │       ├── pages/       # Lazy-loaded route views
+│   │       ├── playback/    # Audio engines, AutoMix, background keep-alive & queue
+│   │       ├── shell/       # AppShell, FullScreenPlayer, Lcd, UpNext, Wake Lock, status hooks
+│   │       └── state/       # Zustand stores (player, ui, equalizer, dacAudio)
+│   ├── extension/           # Companion browser extension (@bitchord/extension)
+│   ├── shared/              # Shared bridge protocol & types (@bitchord/shared)
+│   ├── ios-proxy/           # Cloudflare Worker CORS proxy for iOS/Safari
+│   ├── api/                 # Mirror of root Vercel Edge Functions
+│   └── fixtures/            # Recorded API fixtures for tests
+├── .editorconfig            # Shared editor formatting defaults
+├── .prettierrc.json         # Prettier configuration
+├── vercel.json              # Vercel build, rewrites, CSP & cache headers
+├── CHANGELOG.md             # Chronological milestone log
+└── LICENSE                  # GNU GPL v3.0
 ```
 
 ---
 
-## Quick Start
+## 🚀 Quick Start
 
-**Prerequisites:** Node.js `>= 22`, `pnpm` (or `npx pnpm@9.15.9`), and Go (optional, only for `backend/`).
+**Prerequisites:** Node.js `>= 22`, `pnpm` `9.15.9` (or `npx`), and Go (optional — only for `backend/`).
 
 ```bash
 # 1. Clone the repository
@@ -143,44 +179,46 @@ cd ISO-pod
 # 2. Install workspace dependencies
 npx --yes pnpm@9.15.9 --dir web install
 
-# 3. Start the local development server
+# 3. Start the local dev server
 npx --yes pnpm@9.15.9 --dir web dev
 # → http://127.0.0.1:5173
 ```
 
-### Development & Verification
+### Verification & Tooling
 
 ```bash
-# Typecheck all workspace packages (shared, extension, app)
+# Typecheck all packages (shared, extension, app)
 npx --yes pnpm@9.15.9 --dir web typecheck
 
-# Run full web test suite (35 test files, 248 tests)
+# Run test suite (39 test files)
 npx --yes pnpm@9.15.9 --dir web test
 
 # Production build
 npx --yes pnpm@9.15.9 --dir web build
 
-# Go backend tests (from backend/)
+# Code formatting
+npx --yes pnpm@9.15.9 --dir web format:check
+npx --yes pnpm@9.15.9 --dir web format
+
+# Go Listen Together server tests
 cd backend && go test ./...
 ```
 
 ---
 
-## Deployment
+## ☁️ Deployment
 
-### 1. Frontend & Edge Functions (Vercel)
-Root [vercel.json](vercel.json) is preconfigured to install and build `@bitchord/app` (`web/app/dist`), route `/api/*` to Edge Functions (`api/proxy.js`, `api/feedback.js`), and serve SPA fallbacks.
-- Optional env vars: `GITHUB_FEEDBACK_TOKEN`, `GITHUB_FEEDBACK_REPO`, `GITHUB_FEEDBACK_BRANCH` (for `/api/feedback`).
+### 1. Frontend & Edge Functions — Vercel
+Root [vercel.json](vercel.json) is preconfigured to install and build `@bitchord/app` (`web/app/dist`), serve `/api/*` via Edge Functions, and apply strict security and caching headers (`sw.js` served with `no-cache`, hashed `/assets/*` served `immutable`).
 
-### 2. iOS CORS Proxy (Cloudflare Workers)
-Deploy `web/ios-proxy/worker.js` using Wrangler:
+### 2. iOS / Safari CORS Proxy — Cloudflare Workers
 ```bash
 cd web/ios-proxy
 npx wrangler deploy
 ```
 
-### 3. Listen Together Server (Go / Render)
-Use [backend/render.yaml](backend/render.yaml) (single instance, `go build -o server .`, health check `/healthz`) or run locally:
+### 3. Listen Together Server — Go / Render
+Deploy with [backend/render.yaml](backend/render.yaml) (`go build -o server .`, health check `/healthz`) or run locally:
 ```bash
 cd backend
 go run .
@@ -188,23 +226,32 @@ go run .
 
 ---
 
-## Security
+## 🛡️ Security & Reliability
 
-- **HTTP Security Headers:** [vercel.json](vercel.json) enforces `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, and `Permissions-Policy` (with `usb=(self)` for WebUSB DACs).
-- **Edge Proxy Hardening (`/api/proxy`):** Enforces `https:` only, host allowlisting, manual redirect validation (up to 3 hops), URL/body/range size caps, `Set-Cookie` header stripping, and sliding-window per-IP rate limiting.
-- **Input & Import Validation:** `/api/feedback` enforces a `64 KB` payload cap and Markdown/HTML escaping; library backup (`.json`) and EQ preset (`.json`) imports enforce size caps, schema/numeric clamping, and safe image URL schemes.
+- **Strict Security Headers** — [vercel.json](vercel.json) enforces `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, and `Permissions-Policy` (with `usb=(self)` scoped for WebUSB).
+- **Hardened Edge & Worker Proxies** — Enforce `https:` only, exact host allowlists, manual redirect validation (up to 3 hops), URL/body/range caps, `Set-Cookie` stripping, and sliding-window per-IP rate limiting.
+- **Automated Config Drift Tests** — `proxyAllowlist.test.ts` ensures host allowlists stay synchronized across `api/proxy.js`, `web/api/proxy.js`, `web/ios-proxy/worker.js`, `vite.config.ts`, and `iosProxy.ts`.
+- **Safe Client Imports** — Library backup (`.json`) and EQ preset (`.json`) imports enforce size caps, schema/numeric clamping, and safe image URL schemes.
 
 ---
 
-## Contributing
+## 🤝 Contributing
 
 1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Verify changes: `npx --yes pnpm@9.15.9 --dir web typecheck && npx --yes pnpm@9.15.9 --dir web test`
-4. Open a Pull Request
+2. Create a feature branch: `git checkout -b feat/my-change`
+3. Run checks before opening a PR:
+   ```bash
+   npx --yes pnpm@9.15.9 --dir web typecheck
+   npx --yes pnpm@9.15.9 --dir web test
+   npx --yes pnpm@9.15.9 --dir web format:check
+   ```
+4. Open a Pull Request describing your changes
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
 ---
 
-## License
+## 📄 License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE) for details.
+Distributed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for details.  
+Ported AutoMix DSP components remain under **AGPL-3.0** — see [web/app/src/playback/automix/NOTICE.md](web/app/src/playback/automix/NOTICE.md).

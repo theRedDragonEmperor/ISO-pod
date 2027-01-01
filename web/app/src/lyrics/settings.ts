@@ -3,57 +3,23 @@ import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
 
 export type LyricRevealEffect =
   | 'fluid'
-  | 'typewriter'
   | 'karaoke'
-  | 'cinematic'
+  | 'typewriter'
+  | 'liquid-fill'
   | 'kinetic'
-  | 'neon'
-  | 'wave'
-  | 'flip'
-  | 'glitch'
-  | 'spotlight'
-  | 'elastic'
+  | 'flip-up'
   | 'curtain'
-  | 'ember'
-  | 'ripple'
-  | 'prism'
-  | 'drop'
-  | 'zoom'
-  | 'swing'
-  | 'shimmer'
-  | 'slideLeft'
-  | 'heartbeat'
-  | 'blurSlide'
-  | 'mirrorFlip'
-  | 'stamp'
-  | 'floatUp';
+  | 'echo-drift';
 
 export const LYRIC_REVEAL_EFFECTS: readonly { value: LyricRevealEffect; label: string }[] = [
   { value: 'fluid', label: 'Fluid Glow' },
-  { value: 'typewriter', label: 'Typewriter' },
+  { value: 'liquid-fill', label: 'Liquid Fill' },
   { value: 'karaoke', label: 'Karaoke Sweep' },
-  { value: 'cinematic', label: 'Cinematic Blur' },
-  { value: 'kinetic', label: 'Kinetic Pop' },
-  { value: 'neon', label: 'Neon Flicker' },
-  { value: 'wave', label: 'Wave Float' },
-  { value: 'flip', label: '3D Flip' },
-  { value: 'glitch', label: 'Cyber Glitch' },
-  { value: 'spotlight', label: 'Spotlight Beam' },
-  { value: 'elastic', label: 'Elastic Bounce' },
-  { value: 'curtain', label: 'Curtain Split' },
-  { value: 'ember', label: 'Ember Rise' },
-  { value: 'ripple', label: 'Ripple Echo' },
-  { value: 'prism', label: 'Prism Shift' },
-  { value: 'drop', label: 'Gravity Drop' },
-  { value: 'zoom', label: 'Cinema Zoom' },
-  { value: 'swing', label: 'Pendulum Swing' },
-  { value: 'shimmer', label: 'Silk Shimmer' },
-  { value: 'slideLeft', label: 'Side Glide' },
-  { value: 'heartbeat', label: 'Beat Thump' },
-  { value: 'blurSlide', label: 'Motion Blur' },
-  { value: 'mirrorFlip', label: 'Mirror Flip' },
-  { value: 'stamp', label: 'Impact Stamp' },
-  { value: 'floatUp', label: 'Feather Float' },
+  { value: 'typewriter', label: 'Typewriter' },
+  { value: 'kinetic', label: 'Kinetic Bounce' },
+  { value: 'flip-up', label: 'Flip-Up Reveal' },
+  { value: 'curtain', label: 'Center Curtain' },
+  { value: 'echo-drift', label: 'Echo Drift' },
 ];
 
 /**
@@ -149,12 +115,25 @@ function load(): Saved {
       localStorage.setItem(SYNC_ZERO_MIGRATION_KEY, '1');
       if (syncOffsetMs === 220) syncOffsetMs = 0;
     }
+    const validEffects: readonly LyricRevealEffect[] = [
+      'fluid',
+      'karaoke',
+      'typewriter',
+      'liquid-fill',
+      'kinetic',
+      'flip-up',
+      'curtain',
+      'echo-drift',
+    ];
+    const revealEffect: LyricRevealEffect =
+      saved.revealEffect && validEffects.includes(saved.revealEffect) ? saved.revealEffect : DEFAULTS.revealEffect;
     return {
       ...DEFAULTS,
       ...saved,
       syncOffsetMs,
       disabled,
       translateLang,
+      revealEffect,
       order: orderedSources(saved.order ?? DEFAULTS.order),
     };
   } catch {

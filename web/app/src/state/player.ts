@@ -315,6 +315,11 @@ export function getAudio(): HTMLAudioElement | null {
   return decks?.[active]?.audio ?? null;
 }
 
+/** Direct HTTP/HTTPS URL of the active audio stream (for real offline CacheStorage saving). */
+export function getActiveAudioUrl(): string | null {
+  return decks?.[active]?.engine.getCacheableAudioUrl() ?? null;
+}
+
 /**
  * Where the song in front is, in seconds, and whether it's moving. Its
  * element, except while a loop mix plays it from a deck: then the mix's own
@@ -1584,9 +1589,43 @@ function bindElement(deck: Deck, n: number) {
   }
   element.addEventListener('play', () => {
     if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+    if (inFront()) broadcastPlaybackStarted();
   });
   element.addEventListener('pause', () => {
     if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+  });
+}
+
+// ---- Cross-tab playback coordination (prevents two tabs blasting audio at once) ------
+
+const TAB_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `tab-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+
+const playbackChannel: BroadcastChannel | null =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('isopod:playback-sync') : null;
+
+function broadcastPlaybackStarted(): void {
+  if (!playbackChannel || partyHooks?.inParty()) return;
+  try {
+    playbackChannel.postMessage({ type: 'playing', tabId: TAB_ID });
+  } catch {
+    // ignore closed channel errors
+  }
+}
+
+if (playbackChannel) {
+  playbackChannel.addEventListener('message', (event: MessageEvent<{ type?: string; tabId?: string }>) => {
+    if (event.data?.type !== 'playing' || event.data.tabId === TAB_ID) return;
+    if (partyHooks?.inParty()) return;
+    const audio = getAudio();
+    if (audio && !audio.paused) {
+      cancelCrossfade();
+      userPausedPlayback = true;
+      audio.pause();
+      trackLog.i('paused automatically because another ISO pod tab started playing');
+    }
   });
 }
 
@@ -1594,13 +1633,11 @@ function bindElement(deck: Deck, n: number) {
 
 let lastBoundBtState: boolean | null = null;
 
-/** Bind or clear MediaSession AVRCP hardware action handlers according to Settings. */
 export function syncMediaSessionControls(): void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   const session = navigator.mediaSession;
-  const btOn = useDacAudio.getState().bluetoothControlsEnabled;
-  if (lastBoundBtState === btOn) return;
-  lastBoundBtState = btOn;
+  if (lastBoundBtState === true) return;
+  lastBoundBtState = true;
 
   const handle = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
     try {
@@ -1610,22 +1647,6 @@ export function syncMediaSessionControls(): void {
     }
   };
 
-  if (!btOn) {
-    for (const action of [
-      'play',
-      'pause',
-      'stop',
-      'seekto',
-      'seekbackward',
-      'seekforward',
-      'previoustrack',
-      'nexttrack',
-    ] as MediaSessionAction[]) {
-      handle(action, null);
-    }
-    return;
-  }
-
   const player = () => usePlayer.getState();
   // Through the store, so a party hears about them like any other press.
   // A loop mix holds the elements paused while it plays: that's playing, for the keys.
@@ -1634,10 +1655,10 @@ export function syncMediaSessionControls(): void {
   handle('pause', () => sounding() && player().togglePlay());
   handle('stop', () => sounding() && player().togglePlay());
   handle('seekto', (details) => {
-    if (details.seekTime !== undefined) player().seek(details.seekTime);
+    if (details.seekTime !== undefined) player().seek(Math.max(0, details.seekTime));
   });
-  handle('seekbackward', (details) => player().seek((getAudio()?.currentTime ?? 0) - (details.seekOffset ?? 10)));
-  handle('seekforward', (details) => player().seek((getAudio()?.currentTime ?? 0) + (details.seekOffset ?? 10)));
+  handle('seekbackward', (details) => player().seek(Math.max(0, (getAudio()?.currentTime ?? 0) - (details.seekOffset ?? 10))));
+  handle('seekforward', (details) => player().seek(Math.max(0, (getAudio()?.currentTime ?? 0) + (details.seekOffset ?? 10))));
   handle('previoustrack', () => player().previous());
   handle('nexttrack', () => player().next());
 }
@@ -1649,11 +1670,17 @@ function updateMediaSession(track: NowPlaying | null) {
     session.metadata = null;
     return;
   }
+  const activeEntry = usePlayer.getState().queue[usePlayer.getState().index]?.track;
+  const albumTitle = activeEntry?.videoId === track.videoId ? (activeEntry.album?.name ?? '') : '';
   session.metadata = new MediaMetadata({
     title: track.title,
     artist: track.artist,
+    ...(albumTitle ? { album: albumTitle } : {}),
     artwork: track.artworkUrl
-      ? [96, 256, 512].map((px) => ({ src: artworkAtPixels(track.artworkUrl!, px), sizes: `${px}x${px}` }))
+      ? [96, 128, 192, 256, 512].map((px) => ({
+          src: artworkAtPixels(track.artworkUrl!, px),
+          sizes: `${px}x${px}`,
+        }))
       : [],
   });
 
@@ -1664,10 +1691,11 @@ function updatePositionState() {
   const audio = getAudio();
   if (!audio || !('mediaSession' in navigator) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
   try {
+    const position = Math.max(0, Math.min(audio.currentTime, audio.duration));
     navigator.mediaSession.setPositionState({
       duration: audio.duration,
-      playbackRate: audio.playbackRate,
-      position: Math.min(audio.currentTime, audio.duration),
+      playbackRate: Math.max(0.25, audio.playbackRate || 1),
+      position,
     });
   } catch {
     // Position past duration during a seek; the next event corrects it.

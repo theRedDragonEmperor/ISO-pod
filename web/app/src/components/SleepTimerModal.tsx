@@ -61,7 +61,7 @@ export function SleepTimerModal({ open, onClose }: SleepTimerModalProps) {
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
-        className="flex max-h-[min(640px,calc(100dvh-32px))] w-[min(420px,100%)] animate-spring-popup flex-col rounded-[20px] border border-white/12 bg-page/90 shadow-glass backdrop-blur-2xl overflow-hidden"
+        className="flex max-h-[min(640px,calc(100dvh-32px))] w-[min(420px,100%)] animate-spring-popup flex-col rounded-[20px] border border-divider bg-page/92 shadow-glass backdrop-blur-2xl overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label="Sleep timer"

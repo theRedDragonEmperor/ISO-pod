@@ -42,7 +42,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
     <div className="relative mx-(--body-gutter) mb-10 grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-11 [grid-template-areas:'artwork_headings'_'artwork_description'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-4 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'description']">
       {info.thumbnail && (
         <div
-          className="pointer-events-none absolute -inset-x-6 -top-6 -z-10 h-[250px] overflow-hidden opacity-22 blur-[52px] saturate-150 [mask-image:linear-gradient(180deg,#000_0%,transparent_100%)]"
+          className="pointer-events-none absolute inset-x-0 -top-4 -z-10 h-[240px] overflow-hidden opacity-22 blur-[28px] saturate-140 [mask-image:linear-gradient(180deg,#000_0%,transparent_100%)]"
           aria-hidden="true"
         >
           <Artwork src={info.thumbnail} displayWidth={120} radius="0px" />
@@ -103,7 +103,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
           )}
         </div>
       )}
-      <div className="mt-3.5 flex items-center gap-3.5 self-end [grid-area:actions]">
+      <div className="mt-3.5 flex flex-wrap items-center gap-3 self-end [grid-area:actions] max-md:justify-center">
         <button className={detailButton.circle} aria-label="Shuffle" onClick={onShuffle} disabled={!canPlay}>
           <Shuffle size={18} strokeWidth={2.2} />
         </button>

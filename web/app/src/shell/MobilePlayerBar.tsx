@@ -4,9 +4,11 @@ import { LogoMark } from '@/components/icons/LogoMark';
 import { AudioVisualizer } from '@/components/music/AudioVisualizer';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { sizedArtwork } from '@/lib/artwork';
+import { triggerTactileFeedback } from '@/lib/haptics';
 import { getPlayhead, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { useHasVideo } from '@/state/video';
+import { useVirtualKeyboardOpen } from './useDeviceStatus';
 import { usePlayerGestures } from './usePlayerGestures';
 // made by TheRedDragon
 
@@ -15,17 +17,20 @@ import { usePlayerGestures } from './usePlayerGestures';
  * positioned safely above the iOS home indicator.
  */
 export function MobilePlayerBar() {
+  const keyboardOpen = useVirtualKeyboardOpen();
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const status = usePlayer((s) => s.status);
+  const error = usePlayer((s) => s.error);
   const playing = status === 'playing' || status === 'buffering';
   const { togglePlay, next } = usePlayer.getState();
   const setFullScreen = useUi((s) => s.setFullScreen);
-  const playerStyle = useUi((s) => s.playerStyle);
+  const uiMode = useUi((s) => s.uiMode);
+  const isRetro = uiMode === 'retro';
   const visualizerMode = useUi((s) => s.visualizerMode);
   const showViz = visualizerMode !== 'off';
   const video = useHasVideo(nowPlaying?.videoId);
   const barRef = useRef<HTMLDivElement>(null);
-  const { gestureHint, shouldSuppressClick, gestureHandlers } = usePlayerGestures({
+  const { gestureHint, swipeOffsetX, shouldSuppressClick, gestureHandlers } = usePlayerGestures({
     enabled: nowPlaying !== null,
     allowInsideButtons: true,
     onSwipeUp: () => {
@@ -52,7 +57,7 @@ export function MobilePlayerBar() {
     return () => cancelAnimationFrame(raf);
   }, [nowPlaying?.videoId, nowPlaying?.durationSec, playing, status]);
 
-  if (!nowPlaying) return null;
+  if (!nowPlaying || keyboardOpen) return null;
 
   return (
     <div
@@ -63,16 +68,10 @@ export function MobilePlayerBar() {
       }}
     >
       <div
-        className={`glass-pill pointer-events-auto relative flex w-full max-w-[540px] items-center gap-2.5 overflow-hidden pr-1.5 pl-2.5 transition-all duration-300 touch-none select-none ${
-          playerStyle === 'compact'
-            ? 'h-[50px] rounded-full'
-            : playerStyle === 'dock'
-              ? 'h-(--mini-player-height) rounded-[12px] border border-white/15'
-              : playerStyle === 'neon'
-                ? 'h-(--mini-player-height) rounded-[18px] border border-key/50 shadow-[0_0_24px_-4px_color-mix(in_srgb,var(--keyColor)_48%,transparent)]'
-                : 'h-(--mini-player-height) rounded-[18px]'
+        className={`glass-pill pointer-events-auto relative flex h-(--mini-player-height) w-full max-w-[540px] items-center gap-2.5 overflow-hidden rounded-[18px] pr-1.5 pl-2.5 touch-none select-none ${
+          swipeOffsetX === 0 ? 'transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]' : 'transition-none'
         }`}
-        data-player-style={playerStyle}
+        style={swipeOffsetX !== 0 ? { transform: `translate3d(${swipeOffsetX}px, 0, 0)` } : undefined}
         role="region"
         aria-label="Player"
         {...gestureHandlers}
@@ -86,7 +85,7 @@ export function MobilePlayerBar() {
           </div>
         )}
         <button
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
+          className={`flex min-w-0 flex-1 items-center gap-2.5 text-start ${isRetro ? 'retro-lcd-well my-1.5 px-2 py-1' : ''}`}
           aria-label={`Open full screen player for ${nowPlaying.title}`}
           onClick={() => {
             if (!shouldSuppressClick()) setFullScreen(true);
@@ -121,7 +120,7 @@ export function MobilePlayerBar() {
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate type-body-emphasized text-primary">{nowPlaying.title || 'Loading…'}</span>
             <span className="truncate type-callout text-secondary">
-              {status === 'error' ? usePlayer.getState().error : nowPlaying.artist || (status === 'loading' ? 'Loading…' : '')}
+              {status === 'error' ? error : nowPlaying.artist || (status === 'loading' ? 'Loading…' : '')}
             </span>
           </span>
         </button>
@@ -132,33 +131,49 @@ export function MobilePlayerBar() {
           </div>
         )}
 
-        <div className="flex shrink-0 items-center" data-no-gesture>
+        <div className="flex shrink-0 items-center gap-1" data-no-gesture>
           <button
-            className="grid size-11 place-items-center rounded-full text-primary active:scale-90 [@media(orientation:landscape)_and_(max-height:540px)]:size-9"
+            className={`grid size-10 place-items-center rounded-full active:scale-90 [@media(orientation:landscape)_and_(max-height:540px)]:size-9 ${
+              isRetro
+                ? 'bg-gradient-to-b from-[#5bb0ff] to-[#146ef5] text-white border border-[#0c4fb8] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]'
+                : 'text-primary'
+            }`}
             aria-label={playing ? 'Pause' : 'Play'}
-            onClick={togglePlay}
+            onClick={() => {
+              triggerTactileFeedback('tap');
+              togglePlay();
+            }}
           >
-            {playing ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
+            {playing ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
           </button>
           <button
-            className="grid size-11 place-items-center rounded-full text-primary active:scale-90 disabled:opacity-40 [@media(orientation:landscape)_and_(max-height:540px)]:size-9"
+            className={`grid size-10 place-items-center rounded-full active:scale-90 disabled:opacity-40 [@media(orientation:landscape)_and_(max-height:540px)]:size-9 ${
+              isRetro ? 'retro-hw-btn' : 'text-primary'
+            }`}
             aria-label="Next"
             disabled={!nowPlaying}
-            onClick={next}
+            onClick={() => {
+              triggerTactileFeedback('tap');
+              next();
+            }}
           >
-            <ForwardIcon size={24} />
+            <ForwardIcon size={22} />
           </button>
         </div>
 
         <div
-          className={`pointer-events-none absolute bottom-0 h-[2.5px] overflow-hidden rounded-full bg-white/15 ${
-            playerStyle === 'compact' ? 'inset-x-5' : 'inset-x-3'
+          className={`pointer-events-none absolute bottom-0 h-[3px] overflow-hidden rounded-full ${
+            isRetro ? 'inset-x-3 bg-black/15' : 'inset-x-3 bg-white/15'
           }`}
           aria-hidden="true"
         >
           <div
             ref={barRef}
-            className="size-full origin-left bg-key shadow-[0_0_8px_var(--keyColor)]"
+            className={`size-full origin-left ${
+              isRetro
+                ? 'bg-gradient-to-b from-[#5bb0ff] to-[#146ef5]'
+                : 'bg-key shadow-[0_0_8px_var(--keyColor)]'
+            }`}
             style={{ transform: 'scaleX(0)' }}
           />
         </div>

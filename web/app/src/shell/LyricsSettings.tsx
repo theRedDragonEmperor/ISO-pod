@@ -63,17 +63,21 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
   const missing = granted ? EXTENSION_ORIGINS.filter((o) => !granted.includes(o)) : [];
 
   return createPortal(
-    // A modal (report §8): scrim, 14px card radius, fade with a slight zoom, 30px close circle.
-    <div className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim p-3 sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="flex max-h-[min(720px,calc(100vh-48px))] w-[min(520px,calc(100vw-32px))] animate-zoom flex-col rounded-[14px] bg-page shadow-glass"
+        className="flex max-h-[min(720px,calc(100dvh-32px))] w-[min(520px,calc(100vw-24px))] animate-zoom flex-col overflow-hidden rounded-[18px] border border-divider/80 bg-page/95 shadow-glass"
         role="dialog"
         aria-modal="true"
         aria-label="Lyric settings"
       >
-        <header className="flex items-center justify-between px-5 pt-[18px] pb-2">
-          <h2 className="type-title-2-emphasized">Lyrics</h2>
-          <button className="grid size-[30px] place-items-center rounded-full bg-[#333336] text-secondary" aria-label="Close" onClick={onClose}>
+        <header className="flex shrink-0 items-center justify-between border-b border-divider/60 px-5 py-3.5">
+          <h2 className="type-title-2-emphasized text-primary">Lyric Settings</h2>
+          <button
+            type="button"
+            className="grid size-8 cursor-pointer place-items-center rounded-full bg-quinary text-secondary transition-colors hover:bg-quaternary hover:text-primary"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>

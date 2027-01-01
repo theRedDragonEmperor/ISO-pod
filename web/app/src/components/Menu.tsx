@@ -27,20 +27,35 @@ export function Menu({ anchor, placement = 'below-end', onClose, label, matchWid
   useLayoutEffect(() => {
     const rect = anchor.getBoundingClientRect();
     const gap = 6;
-    const width = matchWidth ? { minWidth: rect.width } : {};
-    const above = { bottom: window.innerHeight - rect.top + gap, maxHeight: rect.top - 2 * gap, ...width };
-    setPosition(
-      placement === 'above-start'
-        ? { left: Math.max(8, rect.left), ...above }
-        : placement === 'above-end'
-          ? { right: Math.max(8, window.innerWidth - rect.right), ...above }
-          : {
-              right: Math.max(8, window.innerWidth - rect.right),
-              top: rect.bottom + gap,
-              maxHeight: window.innerHeight - rect.bottom - 2 * gap,
-              ...width,
-            },
-    );
+    const margin = 8;
+    const width: React.CSSProperties = {
+      maxWidth: `min(300px, calc(100vw - ${margin * 2}px))`,
+      ...(matchWidth ? { minWidth: rect.width } : {}),
+    };
+    const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+    const spaceAbove = rect.top - gap - margin;
+    const openAbove =
+      placement === 'above-start' ||
+      placement === 'above-end' ||
+      (spaceBelow < 180 && spaceAbove > spaceBelow);
+
+    if (openAbove) {
+      setPosition({
+        ...(placement === 'above-start'
+          ? { left: Math.max(margin, Math.min(rect.left, window.innerWidth - 200)) }
+          : { right: Math.max(margin, Math.min(window.innerWidth - rect.right, window.innerWidth - 200)) }),
+        bottom: Math.max(margin, window.innerHeight - rect.top + gap),
+        maxHeight: Math.max(120, spaceAbove),
+        ...width,
+      });
+    } else {
+      setPosition({
+        right: Math.max(margin, Math.min(window.innerWidth - rect.right, window.innerWidth - 200)),
+        top: Math.max(margin, rect.bottom + gap),
+        maxHeight: Math.max(120, spaceBelow),
+        ...width,
+      });
+    }
   }, [anchor, placement, matchWidth]);
 
   useEffect(() => {
@@ -77,7 +92,7 @@ export function Menu({ anchor, placement = 'below-end', onClose, label, matchWid
       <div
         ref={panel}
         // Apple's amp-contextual-menu (report §8).
-        className="fixed z-(--z-contextual-menus) max-w-[300px] min-w-[185px] animate-menu-in overflow-y-auto rounded-[12px] border border-white/12 bg-thick-material p-[5px] shadow-[0_0_0_0.5px_var(--vibrantDivider),0_16px_48px_rgba(0,0,0,0.45)] [backdrop-filter:saturate(2.2)_blur(36px)]"
+        className="fixed z-(--z-contextual-menus) min-w-[185px] animate-menu-in overflow-y-auto rounded-[12px] border border-white/12 bg-thick-material p-[5px] shadow-[0_0_0_0.5px_var(--vibrantDivider),0_16px_44px_rgba(0,0,0,0.42)]"
         style={position}
         role="menu"
         aria-label={label}

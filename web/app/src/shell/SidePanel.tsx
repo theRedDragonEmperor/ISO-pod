@@ -28,7 +28,7 @@ export function SidePanel() {
         <X size={16} />
       </button>
       {panel === 'up-next' ? (
-        <UpNext />
+        <UpNext inPanel />
       ) : (
         <Suspense fallback={null}>
           <LyricsPanel />
